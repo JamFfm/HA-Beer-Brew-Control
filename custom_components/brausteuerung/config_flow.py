@@ -29,7 +29,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
 )
 
-from . import logic, migration
+from . import logic
 from .const import (
     CONF_HEATER_ENTITY,
     CONF_HYSTERESIS,
@@ -123,15 +123,6 @@ def _validate(user_input: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str
     return settings, errors
 
 
-def _legacy_suggestions(values: migration.LegacyValues) -> dict[str, Any]:
-    """Validierte Legacy-Werte als Vorbelegung, sonst Defaults."""
-    suggested = dict(_DEFAULTS)
-    for key in _FIELD_CHECKS:
-        if (value := getattr(values, key)) is not None:
-            suggested[key] = value
-    return suggested
-
-
 class BrauConfigFlow(ConfigFlow, domain=DOMAIN):
     """Einrichtung; Einzelinstanz über ``single_config_entry`` im Manifest (AK 9)."""
 
@@ -140,17 +131,11 @@ class BrauConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Einziger Schritt: Sensor, Heizung, Regelparameter, Anzeige."""
         errors: dict[str, str] = {}
-        legacy = migration.read_legacy(self.hass)
         if user_input is not None:
             settings, errors = _validate(user_input)
             if not errors:
-                legacy_import = migration.build_legacy_import(legacy)
-                return self.async_create_entry(
-                    title=DEVICE_NAME,
-                    data={"legacy_import": legacy_import} if legacy_import else {},
-                    options=settings,
-                )
-        suggested = user_input if user_input is not None else _legacy_suggestions(legacy)
+                return self.async_create_entry(title=DEVICE_NAME, data={}, options=settings)
+        suggested = user_input if user_input is not None else dict(_DEFAULTS)
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(_schema(), suggested),

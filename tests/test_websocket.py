@@ -27,7 +27,6 @@ STORED = {
     "recipe": TWO_RESTS,
     "recipe_name": "Helles",
     "library": [{"name": "Dunkel", "steps": TWO_RESTS[:1]}],
-    "legacy_migrated": True,
 }
 REST = {"name": "Abmaischen", "temperature": 78.0, "duration": 5}
 
@@ -170,7 +169,7 @@ async def test_too_many_rests(hass: HomeAssistant, setup_integration, fake_switc
     """31. Rast → ``too_many_rests``, Rezept unverändert (AK 21)."""
     rests = [{"name": f"R{i}", "temperature": 50.0, "duration": 1} for i in range(MAX_RESTS)]
     entry = await setup_integration(
-        stored={"recipe": rests, "recipe_name": "", "library": [], "legacy_migrated": True}
+        stored={"recipe": rests, "recipe_name": "", "library": []}
     )
     controller = controller_of(entry)
     ws = await ws_factory()
@@ -253,20 +252,10 @@ async def test_library_commands(controller: BrauController, ws) -> None:
     assert _error(await ws_command(ws, "library/load", name=5)) == "invalid_format"
 
 
-async def test_library_import_admin(controller: BrauController, ws) -> None:
-    """Admin: Ergebnis ``{imported, skipped}``; Liste > 500 → ``invalid_format``."""
-    result = _ok(
-        await ws_command(
-            ws,
-            "library/import",
-            recipes=[{"name": "Weizen", "steps": TWO_RESTS}, {"name": "Dunkel", "steps": []}],
-            active_recipe_name="Weizen",
-        )
-    )
-    assert result == {"imported": 1, "skipped": 1}
-    too_many = [{"name": f"R{i}", "steps": []} for i in range(501)]
-    assert _error(await ws_command(ws, "library/import", recipes=too_many)) == "invalid_format"
-    assert _error(await ws_command(ws, "library/import", recipes="x")) == "invalid_format"
+async def test_library_import_removed(controller: BrauController, ws) -> None:
+    """Der frühere v2.x-Importbefehl existiert nicht mehr."""
+    response = await ws_command(ws, "library/" + "import", recipes=[])
+    assert _error(response) == "unknown_command"
 
 
 # ---------------------------------------------------------------------------
@@ -345,9 +334,8 @@ async def test_display_update(controller: BrauController, ws_user) -> None:
 async def test_non_admin_permissions(
     hass: HomeAssistant, controller: BrauController, ws_user, fake_switch: FakeSwitch
 ) -> None:
-    """Nicht-Admin: settings/update und library/import → ``unauthorized``, Rest erlaubt."""
+    """Nicht-Admin: settings/update → ``unauthorized``, Rest erlaubt."""
     assert _error(await ws_command(ws_user, "settings/update", hysteresis=0.5)) == "unauthorized"
-    assert _error(await ws_command(ws_user, "library/import", recipes=[])) == "unauthorized"
     assert controller.hysteresis == DEFAULT_OPTIONS["hysteresis"]
 
     _ok(await ws_command(ws_user, "rest/add", **REST))
@@ -378,7 +366,6 @@ async def test_non_admin_permissions(
         ("library/save", {"name": "x"}),
         ("library/load", {"name": "x"}),
         ("library/delete", {"name": "x"}),
-        ("library/import", {"recipes": []}),
         ("control/start", {}),
         ("control/stop", {}),
         ("control/next_rest", {}),

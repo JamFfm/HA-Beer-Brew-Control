@@ -21,7 +21,6 @@ STORED = {
     "recipe": TWO_RESTS,
     "recipe_name": "Helles",
     "library": [{"name": "Dunkel", "steps": TWO_RESTS[:1]}],
-    "legacy_migrated": True,
 }
 SERVICES = (
     "start",

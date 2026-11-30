@@ -53,7 +53,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from . import logic, messages, migration
+from . import logic, messages
 from .const import (
     ACTUATOR_MAX_RETRIES,
     ACTUATOR_UNAVAILABLE_TIMEOUT,
@@ -73,7 +73,6 @@ from .const import (
     DOMAIN,
     FORCED_OFF_REASONS,
     INITIAL_OFF_RETRY_INTERVAL,
-    MAX_LIBRARY_RECIPES,
     MODIFIED_SUFFIX,
     NOTIFICATION_ID_PREFIX,
     PHASE_HEATING,
@@ -477,21 +476,9 @@ class BrauController:
     @callback
     @_guard
     def _on_started(self, _hass: HomeAssistant) -> None:
-        """async_at_started: Altlasten + Lovelace prüfen, ggf. Initial-OFF."""
-        self._entry.async_create_task(
-            self.hass,
-            self._async_check_legacy_safe(check_resource=True),
-            "brausteuerung_legacy_check",
-        )
+        """async_at_started: Initial-OFF, sofern async_start nicht gerade läuft."""
         if not self._starting:
             self._maybe_initial_off(immediate=True)
-
-    async def _async_check_legacy_safe(self, *, check_resource: bool) -> None:
-        """Altlasten-Prüfung ohne Auswirkung auf die Regelung."""
-        try:
-            await migration.async_check_legacy(self.hass, check_resource=check_resource)
-        except Exception:  # noqa: BLE001 - Hinweisfunktion, nie fatal
-            _LOGGER.exception("Altlasten-Prüfung fehlgeschlagen")
 
     @callback
     @_guard
@@ -618,9 +605,6 @@ class BrauController:
             self._ensure_loaded()
             if self._status == STATUS_RUNNING:
                 raise BrauError("already_running")
-            if await migration.async_check_legacy(self.hass):
-                raise BrauError("legacy_automations_active")
-            self._ensure_loaded()
             recipe = self._data.recipe
             if not recipe:
                 raise BrauError("recipe_empty")
@@ -1162,49 +1146,6 @@ class BrauController:
             with _logic_errors():
                 library = logic.remove_recipe(self._data.library, name)
             await self._async_commit(replace(self._data, library=library))
-
-    @_public_op
-    async def import_library(self, recipes: Any, active_recipe_name: Any = None) -> dict[str, int]:
-        """Übernimmt Bibliothekseinträge ohne Überschreiben (§10.2)."""
-        async with self._data_lock:
-            self._ensure_loaded()
-            self._ensure_writable()
-            valid, skipped = logic.validate_import(recipes)
-            library = list(self._data.library)
-            imported = 0
-            for recipe in valid:
-                if (
-                    logic.find_recipe(library, recipe.name) is not None
-                    or len(library) >= MAX_LIBRARY_RECIPES
-                ):
-                    skipped += 1
-                    continue
-                library.append(recipe)
-                imported += 1
-            name = self._data.recipe_name
-            if not name and active_recipe_name is not None:
-                try:
-                    name = logic.validate_recipe_name(active_recipe_name)
-                except LogicError:
-                    name = ""
-            if imported or name != self._data.recipe_name:
-                await self._async_commit(
-                    replace(self._data, library=tuple(library), recipe_name=name)
-                )
-            return {"imported": imported, "skipped": skipped}
-
-    async def async_import_legacy(self, raw: Any) -> None:
-        """Einmalige Übernahme aus ``entry.data["legacy_import"]`` (§10.1)."""
-        async with self._data_lock:
-            if self._data.legacy_migrated or self._store.read_only:
-                return
-            recipe, name = migration.parse_legacy_import(raw)
-            new = replace(self._data, legacy_migrated=True)
-            if recipe is not None:
-                new = replace(new, recipe=recipe)
-            if name is not None:
-                new = replace(new, recipe_name=name)
-            await self._async_commit(new)
 
     @_public_op
     async def async_update_settings(self, **changes: Any) -> None:

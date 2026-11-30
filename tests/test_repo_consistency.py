@@ -99,11 +99,7 @@ def test_every_error_code_has_exception_translation() -> None:
     pattern = re.compile(r"""(?:BrauError|LogicError)\(\s*["']([a-z_]+)["']""")
     codes: set[str] = set()
     for path in _python_sources():
-        if path.name == "migration.py":
-            # migration.py nutzt LogicError("invalid") nur intern (immer abgefangen).
-            text = path.read_text(encoding="utf-8").replace('LogicError("invalid")', "")
-        else:
-            text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8")
         codes |= set(pattern.findall(text))
     assert "internal_error" in codes
     assert codes, "keine Fehlercodes gefunden"
@@ -170,7 +166,7 @@ def test_versions_match() -> None:
     package_version = _load(REPO / "package.json")["version"]
     match = re.search(r'const VERSION = "([^"]+)";', CARD.read_text(encoding="utf-8"))
     assert match is not None
-    assert manifest_version == package_version == match.group(1) == "3.0.4"
+    assert manifest_version == package_version == match.group(1) == "3.1.0"
 
 
 @pytest.mark.parametrize(
@@ -209,9 +205,95 @@ def test_urls_only_in_manifest() -> None:
 
 
 @pytest.mark.parametrize("needle", ["input_text.brau_", "automation.brausteuerung_", "255"])
-def test_card_without_legacy_references(needle: str) -> None:
-    """Die Karte kennt keine Helfer, Automationen und keine 255-Grenze mehr (AK 30)."""
+def test_card_without_v2_references(needle: str) -> None:
+    """Die Karte kennt keine v2-Helfer, -Automationen und keine 255-Grenze mehr (AK 30)."""
     assert needle not in CARD.read_text(encoding="utf-8")
+
+
+# Echte Import-Formen des entfernten v2-Moduls (zusammengesetzt, damit diese
+# Testdatei nicht selbst trifft). Prosa wie „Store-Migration“ trifft nicht.
+_V2_MODULE = "migr" + "ation"
+_V2_IMPORT_PATTERNS = tuple(
+    re.compile(pattern, re.MULTILINE)
+    for pattern in (
+        rf"^\s*from \. import .*\b{_V2_MODULE}\b",
+        rf"^\s*from \.{_V2_MODULE}\b",
+        rf"^\s*import .*\b{_V2_MODULE}\b",
+    )
+)
+
+
+def _v2_import_hits(text: str) -> list[str]:
+    """Liefert die Muster, die einen Import des v2-Moduls in ``text`` finden."""
+    return [pattern.pattern for pattern in _V2_IMPORT_PATTERNS if pattern.search(text)]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (f"from . import {_V2_MODULE}\n", True),
+        (f"from . import const, {_V2_MODULE}\n", True),
+        (f"    from .{_V2_MODULE} import async_check\n", True),
+        (f"import {_V2_MODULE}\n", True),
+        ("# Store-Migr" + "ation, für spätere 3.x-Updates\n", False),
+        (f'"""Keine {_V2_MODULE}, nur Store-Updates."""\n', False),
+        ("async def async_migrate_entry(hass, entry):\n", False),
+        ("from . import const\n", False),
+    ],
+)
+def test_v2_import_guard_examples(text: str, expected: bool) -> None:
+    """Der Import-Wächter trifft echte Importe, aber keine Prosa (Positiv-/Negativbeispiele)."""
+    assert bool(_v2_import_hits(text)) is expected
+
+
+def test_no_v2_migration_or_internal_dashboard_access() -> None:
+    """Kein v2-Migrationscode, kein Zugriff auf interne Dashboard-Daten (HACS-Review)."""
+    # Needles zusammengesetzt, damit diese Testdatei nicht selbst trifft. Nur
+    # v2-spezifisch: HA-Standardhooks wie ``async_migrate_entry`` oder eine
+    # Store-Migration für spätere 3.x-Updates bleiben erlaubt.
+    module = _V2_MODULE
+    anywhere = (
+        f"{module}.py",
+        "read_" + "legacy",
+        "parse_" + "legacy",
+        "async_check_" + "legacy",
+        "build_" + "legacy_import",
+        "legacy" + "_import",
+        "library/" + "import",
+        "brausteuerung_" + "recipes",
+        "import_" + "library",
+    )
+    dashboard = "love" + "lace"
+    old = "leg" + "acy"
+    allowed_ids = tuple(f'"{old}_{name}"' for name in ("automations", "helpers", "resource"))
+    data_literal = re.compile(r"hass\.data(\[|\.get\()\s*[\"']")
+    files = [
+        path
+        for path in INTEGRATION.rglob("*")
+        if path.is_file()
+        and "__pycache__" not in path.parts
+        and path.suffix in {".py", ".js", ".json", ".yaml"}
+    ]
+    assert files
+    offenders: list[str] = []
+    for path in files:
+        name = str(path.relative_to(INTEGRATION))
+        text = path.read_text(encoding="utf-8")
+        lower = text.lower()
+        offenders += [f"{name}: {needle}" for needle in anywhere if needle in lower]
+        offenders += [f"{name}: {hit}" for hit in _v2_import_hits(text)]
+        rest = lower.replace("ha-panel-" + dashboard, "") if path.suffix == ".js" else lower
+        if dashboard in rest:
+            offenders.append(f"{name}: {dashboard}")
+        rest = lower
+        if path.name == "__init__.py" and path.parent == INTEGRATION:
+            for allowed in allowed_ids:
+                rest = rest.replace(allowed, "")
+        if old in rest:
+            offenders.append(f"{name}: {old}")
+        if path.suffix == ".py" and data_literal.search(text):
+            offenders.append(f"{name}: hass.data[<literal>]")
+    assert offenders == []
 
 
 def test_repo_structure() -> None:
@@ -227,8 +309,6 @@ def test_repo_structure() -> None:
         "requirements_test.txt",
         ".gitignore",
         ".github/workflows/validate.yml",
-        "legacy/configuration.yaml",
-        "legacy/automations.yaml",
         "custom_components/brausteuerung/__init__.py",
         "custom_components/brausteuerung/manifest.json",
         "custom_components/brausteuerung/strings.json",
@@ -245,6 +325,8 @@ def test_repo_structure() -> None:
     assert not (REPO / "www").exists()
     assert not (REPO / "configuration.yaml").exists()
     assert not (REPO / "automations.yaml").exists()
+    assert not (REPO / ("leg" + "acy")).exists()
+    assert not (INTEGRATION / ("migr" + "ation.py")).exists()
     # HACS liefert nur custom_components/brausteuerung aus; kein Namespace-__init__.
     assert not (REPO / "custom_components" / "__init__.py").exists()
 

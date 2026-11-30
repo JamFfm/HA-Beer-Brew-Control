@@ -21,7 +21,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.brausteuerung.const import STATUS_RUNNING
 
-STORED = {"recipe": TWO_RESTS, "recipe_name": "Helles", "library": [], "legacy_migrated": True}
+STORED = {"recipe": TWO_RESTS, "recipe_name": "Helles", "library": []}
 HEATER2 = "switch.heater2"
 
 

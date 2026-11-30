@@ -1,8 +1,8 @@
 /**
  * brausteuerung-card.js
  *
- * Custom Lovelace Card der Brausteuerung (LitElement-basiert), ausgeliefert von
- * der Integration `brausteuerung` (v3.0.4).
+ * Custom-Dashboard-Karte der Brausteuerung (LitElement-basiert), ausgeliefert von
+ * der Integration `brausteuerung` (v3.1.0).
  *
  * Die Karte ist ein dünner Client: Regelung, Sicherheitsfunktionen, Rezept und
  * Bibliothek laufen serverseitig in der Python-Integration. Die Karte
@@ -24,7 +24,7 @@
 // Der Cache-Buster ist die Query `?v=<Manifest-Version>`, mit der die
 // Integration die Karte per `add_extra_js_url` einbindet; das Logikmodul wird
 // mit genau derselben Query nachgeladen (keine handgepflegte Version im Import).
-const VERSION = "3.0.4";
+const VERSION = "3.1.0";
 
 /**
  * URL des Logikmoduls zur (absoluten) URL der Karte: gleiches Verzeichnis,
@@ -38,7 +38,7 @@ export function logicUrlFor(cardUrl) {
 }
 
 // Laden über extra_module_url beim App-Start: erst warten, bis HA das
-// Lovelace-Panel registriert hat, dann LitElement daraus ableiten.
+// Dashboard-Panel (`ha-panel-lovelace`) registriert hat, dann LitElement daraus ableiten.
 await customElements.whenDefined("ha-panel-lovelace");
 const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace"));
 const html = LitElement.prototype.html;
@@ -49,7 +49,6 @@ const {
   isSensorValid,
   isValidHysteresis,
   displayRecipeName,
-  parseLibrary,
   canStart,
   clampGraphHours,
   buildHistoryGraphConfig,
@@ -70,16 +69,8 @@ const WS_PREFIX = "brausteuerung/";
 // `{loaded: false}` (Design §12.1).
 const SUBSCRIBE_RETRY_MS = 10000;
 
-// Keys im HA-Benutzerspeicher (frontend user_data).
-// Alte Bibliothek und alter aktiver Name aus v2.x: werden nur noch einmalig
-// gelesen und per `library/import` übernommen (Design §10.2), danach bleiben
-// sie als Backup unverändert liegen.
-const LEGACY_LIBRARY_KEY = "brausteuerung_recipes";
-const LEGACY_ACTIVE_NAME_KEY = "brausteuerung_active_recipe";
-// Merker: Übernahme der alten Bibliothek für diesen Benutzer erledigt.
-const MIGRATED_KEY = "brausteuerung_recipes_migrated";
-
-// Key der Graph-Einstellungen (gewählte Anzeigedauer) im HA-Benutzerspeicher (Req 13).
+// Key der Graph-Einstellungen (gewählte Anzeigedauer) im HA-Benutzerspeicher
+// (frontend user_data, Req 13).
 const GRAPH_SETTINGS_KEY = "brausteuerung_graph_settings";
 
 class BrausteuerungCard extends LitElement {
@@ -120,8 +111,6 @@ class BrausteuerungCard extends LitElement {
     this._connected = false;
     // Hinweis bei abweichender Server-Version (bleibt bis zum Neuladen stehen).
     this._versionMismatch = "";
-    // Bibliotheksmigration höchstens einmal pro Karteninstanz anstoßen.
-    this._migrationStarted = false;
     // Temperaturverlauf-Graph (Req 13): Die Card bettet die native
     // Home-Assistant-`history-graph`-Karte ein (echte Recorder-Historie).
     // `_graphHours` steuert `hours_to_show`; `_graphCard` ist das eingebettete
@@ -144,7 +133,7 @@ class BrausteuerungCard extends LitElement {
   /**
    * Übernimmt die Kartenkonfiguration. Seit v3.0.0 hat die Karte keine
    * eigenen Optionen mehr; alte Schlüssel wie `sensor_entity` werden ignoriert.
-   * @param {Object} config Lovelace-Kartenkonfiguration.
+   * @param {Object} config Dashboard-Kartenkonfiguration.
    */
   setConfig(config) {
     this._config = config || {};
@@ -283,7 +272,6 @@ class BrausteuerungCard extends LitElement {
       typeof msg.version === "string" && msg.version !== VERSION
         ? this._t("err_version_mismatch", { card: VERSION, server: msg.version })
         : "";
-    this._migrateLibrary();
   }
 
   /**
@@ -549,66 +537,6 @@ class BrausteuerungCard extends LitElement {
   // =========================================================================
   // Rezept-Bibliothek (Req 12) — serverseitig, Aktionen per WebSocket
   // =========================================================================
-
-  /**
-   * Übernimmt einmalig pro Benutzer die alte Bibliothek aus dem
-   * HA-Benutzerspeicher (Design §10.2). Nur für Administratoren, weil
-   * `library/import` admin-only ist. Die alten user_data bleiben als Backup
-   * unverändert; nach Erfolg wird der Merker `brausteuerung_recipes_migrated`
-   * gesetzt. Fehler werden still ignoriert (nächster Versuch beim Neuladen).
-   * @returns {Promise<void>}
-   */
-  async _migrateLibrary() {
-    if (this._migrationStarted) return;
-    if (!this.hass?.user?.is_admin) return;
-    const conn = this.hass.connection;
-    if (!conn || typeof conn.sendMessagePromise !== "function") return;
-    this._migrationStarted = true;
-    const getUserData = (key) =>
-      conn.sendMessagePromise({ type: "frontend/get_user_data", key });
-    try {
-      const flag = await getUserData(MIGRATED_KEY);
-      if (flag?.value === true) return;
-      const [libraryRaw, activeRaw] = await Promise.all([
-        getUserData(LEGACY_LIBRARY_KEY),
-        getUserData(LEGACY_ACTIVE_NAME_KEY),
-      ]);
-      const recipes = parseLibrary(libraryRaw?.value);
-      const activeName = this._parseLegacyActiveName(activeRaw?.value);
-      if (recipes.length > 0 || activeName !== "") {
-        const payload = { recipes };
-        if (activeName !== "") payload.active_recipe_name = activeName;
-        const result = await this._ws("library/import", payload);
-        if (result && Number(result.skipped) > 0) {
-          this._setError(this._t("import_skipped", { n: result.skipped }));
-        }
-      }
-      await conn.sendMessagePromise({
-        type: "frontend/set_user_data",
-        key: MIGRATED_KEY,
-        value: true,
-      });
-    } catch (err) {
-      // Übernahme nicht möglich: alte Daten bleiben unberührt.
-    }
-  }
-
-  /**
-   * Liest den alten aktiven Rezeptnamen (`{"name": …}` als JSON-String oder Objekt).
-   * @param {unknown} value Rohwert aus dem Benutzerspeicher.
-   * @returns {string} Getrimmter Name oder "".
-   */
-  _parseLegacyActiveName(value) {
-    let parsed = value;
-    if (typeof value === "string") {
-      try {
-        parsed = JSON.parse(value);
-      } catch (err) {
-        return "";
-      }
-    }
-    return parsed && typeof parsed.name === "string" ? parsed.name.trim() : "";
-  }
 
   /**
    * Lädt ein Bibliotheks-Rezept als aktives Rezept (Req 12.4, 12.9).
@@ -2438,13 +2366,13 @@ class BrausteuerungCardEditor extends LitElement {
 
 // ============================================================================
 // Registrierung (idempotent — verhindert "already been used"-DOMException,
-// falls das Modul mehrfach ausgewertet wird). Ist die Karte schon definiert,
-// stammt sie meist aus einer alten Lovelace-Ressource von v2.x.
+// falls das Modul mehrfach ausgewertet wird, z. B. durch eine doppelte
+// Dashboard-Ressource).
 // ============================================================================
 if (customElements.get("brausteuerung-card")) {
   console.warn(
-    "brausteuerung-card ist bereits definiert – vermutlich über die alte Lovelace-Ressource " +
-      "/local/brausteuerung-card.js. Bitte diese Ressource entfernen und die Seite neu laden."
+    "brausteuerung-card ist bereits definiert – doppelte Dashboard-Ressource? " +
+      "Bitte doppelte Einträge unter Einstellungen → Dashboards → Ressourcen entfernen und die Seite neu laden."
   );
 } else {
   customElements.define("brausteuerung-card", BrausteuerungCard);

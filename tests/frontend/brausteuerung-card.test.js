@@ -105,7 +105,7 @@ afterEach(() => {
 function makeSnapshot(overrides = {}) {
   const { settings, ...rest } = overrides;
   return {
-    version: "3.0.4",
+    version: "3.1.0",
     loaded: true,
     status: "idle",
     phase: null,
@@ -366,7 +366,7 @@ describe("render() — Rezeptname, Buttons, Platzhalter", () => {
     const out = render(card);
     expect(out).toContain('class="error"');
     expect(out).toContain("3.0.0");
-    expect(out).toContain("3.0.4");
+    expect(out).toContain("3.1.0");
     // Gleiche Version → kein Hinweis.
     card._onSnapshot(makeSnapshot());
     expect(render(card)).not.toContain('class="error"');
@@ -499,9 +499,9 @@ describe("Aktionen — Steuerung", () => {
 
   it("bildet Fehlercodes auf Übersetzungen ab", async () => {
     const card = makeCard();
-    card.hass.callWS = vi.fn(() => Promise.reject(wsError("legacy_automations_active")));
+    card.hass.callWS = vi.fn(() => Promise.reject(wsError("recipe_empty")));
     await card._start();
-    expect(card._errorMessage).toContain("Alte Brausteuerung-Automationen");
+    expect(card._errorMessage).toBe("Das Rezept enthält keine Rasten.");
     card.hass.callWS = vi.fn(() => Promise.reject(wsError("something_new")));
     await card._start();
     expect(card._errorMessage).toBe("Aktion fehlgeschlagen (something_new).");
@@ -725,93 +725,6 @@ describe("Temperaturverlauf-Graph", () => {
 });
 
 // =============================================================================
-// Bibliotheksmigration (Design §10.2)
-// =============================================================================
-describe("Bibliotheksmigration aus user_data", () => {
-  const oldLibrary = JSON.stringify([
-    { name: "Helles", steps: [{ name: "Rast 1", temperature: 63, duration: 45 }] },
-    { name: 42, steps: [] },
-  ]);
-
-  it("importiert als Admin einmalig und setzt danach den Merker", async () => {
-    const card = makeCard({}, {
-      userData: {
-        brausteuerung_recipes: oldLibrary,
-        brausteuerung_active_recipe: JSON.stringify({ name: "Helles" }),
-      },
-    });
-    card.hass.callWS = vi.fn(() => Promise.resolve({ imported: 1, skipped: 0 }));
-    await card._migrateLibrary();
-    expect(card.hass.callWS).toHaveBeenCalledTimes(1);
-    expect(card.hass.callWS).toHaveBeenCalledWith({
-      type: "brausteuerung/library/import",
-      recipes: [{ name: "Helles", steps: [{ name: "Rast 1", temperature: 63, duration: 45 }] }],
-      active_recipe_name: "Helles",
-    });
-    expect(card.hass.connection.sendMessagePromise).toHaveBeenCalledWith({
-      type: "frontend/set_user_data",
-      key: "brausteuerung_recipes_migrated",
-      value: true,
-    });
-    // Zweiter Aufruf (weiteres Snapshot-Event) importiert nicht erneut.
-    await card._migrateLibrary();
-    expect(card.hass.callWS).toHaveBeenCalledTimes(1);
-  });
-
-  it("wird durch das erste Snapshot-Event angestoßen", async () => {
-    const card = makeCard(null, { userData: { brausteuerung_recipes: oldLibrary } });
-    card.hass.callWS = vi.fn(() => Promise.resolve({ imported: 1, skipped: 0 }));
-    card._onSnapshot(makeSnapshot());
-    card._onSnapshot(makeSnapshot());
-    await flush();
-    await flush();
-    expect(card.hass.callWS).toHaveBeenCalledTimes(1);
-  });
-
-  it("macht nichts für Nicht-Admins", async () => {
-    const card = makeCard({}, { isAdmin: false, userData: { brausteuerung_recipes: oldLibrary } });
-    await card._migrateLibrary();
-    expect(card.hass.callWS).not.toHaveBeenCalled();
-    expect(card.hass.connection.sendMessagePromise).not.toHaveBeenCalled();
-  });
-
-  it("überspringt den Import, wenn der Merker gesetzt ist", async () => {
-    const card = makeCard({}, {
-      userData: { brausteuerung_recipes_migrated: true, brausteuerung_recipes: oldLibrary },
-    });
-    await card._migrateLibrary();
-    expect(card.hass.callWS).not.toHaveBeenCalled();
-  });
-
-  it("setzt bei leerer alter Bibliothek nur den Merker", async () => {
-    const card = makeCard();
-    await card._migrateLibrary();
-    expect(card.hass.callWS).not.toHaveBeenCalled();
-    expect(card.hass.connection.sendMessagePromise).toHaveBeenCalledWith({
-      type: "frontend/set_user_data",
-      key: "brausteuerung_recipes_migrated",
-      value: true,
-    });
-  });
-
-  it("meldet übersprungene Einträge im Fehlerbereich", async () => {
-    const card = makeCard({}, { userData: { brausteuerung_recipes: oldLibrary } });
-    card.hass.callWS = vi.fn(() => Promise.resolve({ imported: 0, skipped: 2 }));
-    await card._migrateLibrary();
-    expect(card._errorMessage).toBe("2 Rezepte aus der alten Bibliothek konnten nicht übernommen werden.");
-  });
-
-  it("setzt den Merker nicht, wenn der Import scheitert", async () => {
-    const card = makeCard({}, { userData: { brausteuerung_recipes: oldLibrary } });
-    card.hass.callWS = vi.fn(() => Promise.reject(wsError("unauthorized")));
-    await card._migrateLibrary();
-    expect(card.hass.connection.sendMessagePromise).not.toHaveBeenCalledWith(
-      expect.objectContaining({ type: "frontend/set_user_data", key: "brausteuerung_recipes_migrated" })
-    );
-  });
-});
-
-// =============================================================================
 // Snapshot-Abo (Design §12.1, Finding 17)
 // =============================================================================
 describe("Snapshot-Abo", () => {
@@ -1014,7 +927,7 @@ describe("Editor und Registrierung", () => {
 
   it("registriert die Karte mit Version in window.customCards", () => {
     const entry = window.customCards.find((c) => c.type === "brausteuerung-card");
-    expect(entry.name).toContain("v3.0.4");
+    expect(entry.name).toContain("v3.1.0");
   });
 
   it("warnt, wenn brausteuerung-card beim Laden schon definiert ist", async () => {
@@ -1022,7 +935,8 @@ describe("Editor und Registrierung", () => {
     vi.resetModules();
     await import(CARD_PATH);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toContain("/local/brausteuerung-card.js");
+    expect(warn.mock.calls[0][0]).toContain("bereits definiert");
+    expect(warn.mock.calls[0][0]).toContain("doppelte Dashboard-Ressource");
     expect(customElements.get("brausteuerung-card")).toBe(CardClass);
   });
 });
@@ -1040,7 +954,7 @@ describe("Version und Quelltext (AK 6, AK 30)", () => {
       )
     );
     const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8"));
-    expect(match[1]).toBe("3.0.4");
+    expect(match[1]).toBe("3.1.0");
     expect(manifest.version).toBe(match[1]);
     expect(pkg.version).toBe(match[1]);
   });
@@ -1056,10 +970,10 @@ describe("Version und Quelltext (AK 6, AK 30)", () => {
   it("logicUrlFor übernimmt die ?v= der Karten-URL (AK 7)", () => {
     const { logicUrlFor } = cardModule;
     const logic = new URL(
-      logicUrlFor("http://ha.local:8123/brausteuerung_frontend/brausteuerung-card.js?v=3.0.4")
+      logicUrlFor("http://ha.local:8123/brausteuerung_frontend/brausteuerung-card.js?v=3.1.0")
     );
     expect(`${logic.pathname}${logic.search}`).toBe(
-      "/brausteuerung_frontend/brausteuerung-logic.js?v=3.0.4"
+      "/brausteuerung_frontend/brausteuerung-logic.js?v=3.1.0"
     );
     expect(logic.origin).toBe("http://ha.local:8123");
     // Ohne Query an der Karte auch keine Query am Logikmodul.
@@ -1068,9 +982,11 @@ describe("Version und Quelltext (AK 6, AK 30)", () => {
     );
   });
 
-  it("enthält keine Legacy-Referenzen und keine 255-Logik", () => {
+  it("enthält keine v2-Helfer-/Automationsreferenzen und keine 255-Logik", () => {
     expect(source).not.toContain("input_text.brau_");
     expect(source).not.toContain("automation.brausteuerung_");
     expect(source).not.toContain("255");
+    expect(source).not.toContain("library/import");
+    expect(source).not.toContain("brausteuerung_recipes");
   });
 });

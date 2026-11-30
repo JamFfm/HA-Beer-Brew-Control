@@ -1,6 +1,6 @@
 """Persistente Daten der Brausteuerung (Design §6).
 
-Rezept, Rezeptname, Bibliothek und Migrationsmerker liegen im Store
+Rezept, Rezeptname und Bibliothek liegen im Store
 ``brausteuerung.data``. Laufzeitzustand wird hier nie gespeichert (S2).
 """
 
@@ -28,7 +28,6 @@ class StoredData:
     recipe: tuple[Rest, ...] = ()
     recipe_name: str = ""
     library: tuple[LibraryRecipe, ...] = ()
-    legacy_migrated: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-serialisierbare Form (Design §4.1)."""
@@ -36,7 +35,6 @@ class StoredData:
             "recipe": recipe_to_list(self.recipe),
             "recipe_name": self.recipe_name,
             "library": [entry.to_dict() for entry in self.library],
-            "legacy_migrated": self.legacy_migrated,
         }
 
 
@@ -116,5 +114,4 @@ def _validate(raw: dict[str, Any]) -> StoredData:
         recipe=recipe,
         recipe_name=recipe_name,
         library=tuple(library),
-        legacy_migrated=raw.get("legacy_migrated") is True,
     )

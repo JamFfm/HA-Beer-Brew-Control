@@ -29,12 +29,11 @@ from custom_components.brausteuerung.const import (
 )
 from custom_components.brausteuerung.controller import BrauController, BrauError
 
-STORED = {"recipe": TWO_RESTS, "recipe_name": "Helles", "library": [], "legacy_migrated": True}
+STORED = {"recipe": TWO_RESTS, "recipe_name": "Helles", "library": []}
 ONE_REST_65 = {
     "recipe": [{"name": "Halten", "temperature": 65.0, "duration": 600}],
     "recipe_name": "",
     "library": [],
-    "legacy_migrated": True,
 }
 
 
@@ -289,3 +288,15 @@ async def test_manual_switching_is_overridden_by_tick(
     await advance(hass, freezer, 5)
     assert fake_switch.on_calls() == 1
     assert _heater(hass) == "on"
+
+
+async def test_start_not_blocked_by_old_automation(
+    hass: HomeAssistant, setup_integration, fake_switch: FakeSwitch
+) -> None:
+    """Eine aktive v2.x-Automation sperrt den Start nicht (keine Fremderkennung mehr)."""
+    hass.states.async_set(
+        "automation.brausteuerung_raststufe", "on", {"id": "brausteuerung_raststufe"}
+    )
+    controller = await _running(hass, setup_integration, STORED)
+    assert controller.status == STATUS_RUNNING
+    assert fake_switch.on_calls() == 1

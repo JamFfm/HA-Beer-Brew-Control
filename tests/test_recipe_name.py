@@ -25,7 +25,6 @@ async def _loaded(
         "recipe": [],
         "recipe_name": "",
         "library": [{"name": name, "steps": TWO_RESTS} for name in names],
-        "legacy_migrated": True,
     }
     entry = await setup_integration(
         stored=stored, options={**DEFAULT_OPTIONS, CONF_LANGUAGE: language}

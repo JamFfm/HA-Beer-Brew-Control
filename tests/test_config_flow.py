@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 from conftest import DEFAULT_OPTIONS, SENSOR, FakeSwitch
@@ -42,7 +40,7 @@ async def _start(hass: HomeAssistant) -> dict[str, Any]:
 async def test_create_entry(
     hass: HomeAssistant, mock_frontend: None, fake_switch: FakeSwitch
 ) -> None:
-    """Gültige Eingaben → Entry mit Optionen, ohne Legacy-Daten."""
+    """Gültige Eingaben → Entry mit Optionen, `data` leer."""
     result = await _start(hass)
     assert result["errors"] == {}
     suggested = _suggested(result)
@@ -62,55 +60,27 @@ async def test_create_entry(
     assert entry.runtime_data.sensor_entity == SENSOR
 
 
-async def test_prefill_from_legacy(
+async def test_no_prefill_from_old_helpers(
     hass: HomeAssistant, mock_frontend: None, fake_switch: FakeSwitch
 ) -> None:
-    """Validierte v2.x-Werte belegen vor; Rezept und Name gehen nach ``legacy_import``."""
-    recipe = [{"n": "Eiweißrast", "t": 55, "d": 15}]
-    for entity_id, state in {
-        "input_text.brau_sensor_entity": SENSOR,
-        "input_text.brau_heater_entity": "light.falsch",  # ungültig → keine Vorbelegung
-        "input_number.brau_hysterese": "0.5",
-        "input_number.brau_sicherheits_offset": "8.0",
-        "input_select.brau_language": "de",
-        "input_select.brau_unit": "°F",
-        "input_text.brau_rezept_json": json.dumps(recipe),
-        "input_text.brau_rezept_name": "Helles",
-    }.items():
-        hass.states.async_set(entity_id, state)
+    """Vorhandene v2.x-Helfer werden ignoriert: Standard-Vorbelegung, ``data`` leer."""
+    hass.states.async_set("input_text.brau_sensor_entity", SENSOR)
+    hass.states.async_set("input_number.brau_hysterese", "0.5")
+    hass.states.async_set("input_select.brau_language", "de")
 
     result = await _start(hass)
     assert _suggested(result) == {
-        "sensor_entity": SENSOR,
+        "sensor_entity": None,
         "heater_entity": None,
-        "hysteresis": 0.5,
-        "safety_offset": 8.0,
-        "language": "de",
-        "unit": "°F",
+        "hysteresis": 1.0,
+        "safety_offset": 10.0,
+        "language": "en",
+        "unit": "°C",
     }
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**VALID, "language": "de", "unit": "°F"}
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], VALID)
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    entry = result["result"]
-    # Die Übernahme läuft beim Setup und leert data danach.
-    assert entry.data == {}
-    controller = entry.runtime_data
-    assert controller.recipe_name == "Helles"
-    assert [rest.name for rest in controller.recipe] == ["Eiweißrast"]
-
-
-async def test_legacy_import_payload(hass: HomeAssistant) -> None:
-    """``data`` enthält ``legacy_import`` (Setup gepatcht, damit data erhalten bleibt)."""
-    hass.states.async_set("input_text.brau_rezept_name", "Helles")
-    result = await _start(hass)
-    with patch("custom_components.brausteuerung.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], VALID)
-        await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {"legacy_import": {"recipe_name": "Helles"}}
-    assert result["options"] == VALID
+    assert result["data"] == {}
 
 
 async def test_single_instance(hass: HomeAssistant) -> None:

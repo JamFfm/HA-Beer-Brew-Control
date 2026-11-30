@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "HA-Beer-Brew-Control einrichten",
-        "description": "Temperatursensor und Heizung auswählen und die Regelparameter festlegen. Werte einer vorhandenen v2.x-Installation sind vorbelegt.",
+        "description": "Temperatursensor und Heizung auswählen und die Regelparameter festlegen.",
         "data": {
           "sensor_entity": "Temperatursensor",
           "heater_entity": "Heizung (Schalter)",
@@ -163,9 +163,6 @@
     "sensor_invalid": {
       "message": "Der Temperatursensor liefert keinen gültigen Wert."
     },
-    "legacy_automations_active": {
-      "message": "Automationen der alten Brausteuerung (v2.x) sind noch aktiv. Bitte vor dem Start entfernen."
-    },
     "invalid_temperature": {
       "message": "Ungültige Temperatur (erlaubt: 0–100)."
     },
@@ -210,20 +207,6 @@
     },
     "internal_error": {
       "message": "Interner Fehler. Die Heizung wurde aus Sicherheitsgründen ausgeschaltet."
-    }
-  },
-  "issues": {
-    "legacy_automations": {
-      "title": "Automationen der alten Brausteuerung gefunden",
-      "description": "Die Automationen der alten Brausteuerung (v2.x) sind noch vorhanden: {entities}. Zwei Regler dürfen nie dieselbe Heizung schalten. Bitte diese Automationen entfernen (Einstellungen → Automationen & Szenen). Solange eine davon eingeschaltet ist, ist der Start gesperrt."
-    },
-    "legacy_helpers": {
-      "title": "Helfer der alten Brausteuerung gefunden",
-      "description": "Helfer der alten Brausteuerung (v2.x, `input_text.brau_*`, `input_number.brau_*`, `input_select.brau_*`, `timer.brau_raststufe`, `input_button.brau_naechste_rast`) sind noch vorhanden. Ihre Werte wurden übernommen. Bitte aus der Konfiguration entfernen."
-    },
-    "legacy_resource": {
-      "title": "Alte Dashboard-Ressource der Brau-Karte gefunden",
-      "description": "Die Dashboard-Ressource `/local/brausteuerung-card.js` der alten Version ist noch eingetragen. Bitte entfernen (Einstellungen → Dashboards → Ressourcen), die alte Datei aus `www/` löschen und den Browser neu laden. Die Integration liefert die Karte selbst aus."
     }
   },
   "services": {

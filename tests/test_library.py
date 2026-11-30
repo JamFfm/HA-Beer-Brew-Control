@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -10,11 +11,26 @@ from unittest.mock import patch
 
 import pytest
 from conftest import TWO_RESTS, FakeSwitch, controller_of, set_sensor
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.brausteuerung.const import STATUS_RUNNING, STORAGE_KEY
+import custom_components.brausteuerung as integration
+from custom_components.brausteuerung.config_flow import BrauConfigFlow
+from custom_components.brausteuerung.const import (
+    CONF_HEATER_ENTITY,
+    CONF_HYSTERESIS,
+    CONF_LANGUAGE,
+    CONF_SAFETY_OFFSET,
+    CONF_SENSOR_ENTITY,
+    CONF_UNIT,
+    DOMAIN,
+    STATUS_RUNNING,
+    STORAGE_KEY,
+)
 from custom_components.brausteuerung.controller import BrauController, BrauError
 
 LIB_HELLES = {"name": "Helles", "steps": TWO_RESTS}
@@ -23,7 +39,6 @@ STORED = {
     "recipe": TWO_RESTS,
     "recipe_name": "",
     "library": [LIB_HELLES, LIB_DUNKEL],
-    "legacy_migrated": True,
 }
 
 
@@ -290,7 +305,6 @@ async def test_load_invalid_entries_are_dropped(
         "recipe": [{"name": "x", "temperature": 500, "duration": 10}],
         "recipe_name": "a\u202eb",
         "library": [LIB_HELLES, {"name": "", "steps": []}, LIB_HELLES, "kaputt"],
-        "legacy_migrated": True,
     }
     controller = await _controller(hass, setup_integration, stored)
     assert controller.recipe == ()
@@ -306,13 +320,13 @@ async def test_load_error_sets_read_only(
     hass_storage: dict[str, Any],
     error: Exception,
 ) -> None:
-    """Lese-Ausnahme → Defaults, ``read_only``: Mutation → ``storage_error``, keine Migration."""
+    """Lese-Ausnahme → Defaults, ``read_only``: Mutation → ``storage_error``."""
 
     async def load_fail(_store: Store) -> Any:
         raise error
 
     with _patch_load(load_fail):
-        entry = await setup_integration(data={"legacy_import": {"recipe_name": "Alt"}})
+        entry = await setup_integration()
     controller = controller_of(entry)
     assert controller.recipe == ()
     # Regelung und Initial-OFF laufen normal.
@@ -323,6 +337,153 @@ async def test_load_error_sets_read_only(
     with pytest.raises(BrauError) as err:
         await controller.save_recipe("Neu")
     assert err.value.code == "storage_error"
-    # Nichts wurde geschrieben, legacy_import bleibt für den nächsten Versuch.
+    # Nichts wurde geschrieben.
     assert STORAGE_KEY not in hass_storage
-    assert entry.data == {"legacy_import": {"recipe_name": "Alt"}}
+
+
+async def test_old_store_and_entry_data_are_tolerated(
+    hass: HomeAssistant,
+    setup_integration,
+    fake_switch: FakeSwitch,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """v3.0.x-Reste (Store-Merker, ``entry.data``) laden still und werden nicht mehr geschrieben."""
+    stored = {
+        "recipe": TWO_RESTS,
+        "recipe_name": "Helles",
+        "library": [LIB_HELLES],
+        "legacy_migrated": True,
+        "unbekannt": 1,
+    }
+    old_data = {"legacy_import": {"recipe_name": "Alt"}}
+    entry = await setup_integration(stored=stored, data=old_data)
+    controller = controller_of(entry)
+    snap = controller.snapshot()
+    assert snap["recipe"] == TWO_RESTS
+    assert snap["recipe_name"] == "Helles"
+    assert snap["library"] == [LIB_HELLES]
+    assert entry.data == old_data
+    assert not [
+        r
+        for r in caplog.records
+        if r.levelno >= logging.WARNING and r.name.startswith("custom_components.brausteuerung")
+    ]
+
+    await controller.save_recipe("Neu")
+    await hass.async_block_till_done()
+    assert set(hass_storage[STORAGE_KEY]["data"]) == {"recipe", "recipe_name", "library"}
+    assert entry.data == old_data
+
+
+# ---------------------------------------------------------------------------
+# Datenerhalt bei Updates innerhalb von 3.x (AK 7)
+# ---------------------------------------------------------------------------
+
+# Store-Datei, wie v3.0.4 sie schreibt. Schlüssel und Version bewusst als Literale,
+# damit eine Änderung von STORAGE_KEY/STORAGE_VERSION diesen Test bricht.
+V304_RECIPE = [
+    {"name": "Einmaischen", "temperature": 45.0, "duration": 10},
+    {"name": "Maltose", "temperature": 63.0, "duration": 40},
+    {"name": "Abmaischen", "temperature": 78.0, "duration": 5},
+]
+V304_LIBRARY = [
+    {"name": "Helles", "steps": TWO_RESTS},
+    {"name": "Dunkel", "steps": [{"name": "Rast", "temperature": 62.0, "duration": 45}]},
+    {"name": "Weizen", "steps": V304_RECIPE},
+]
+V304_ENVELOPE: dict[str, Any] = {
+    "version": 1,
+    "minor_version": 1,
+    "key": "brausteuerung.data",
+    "data": {
+        "recipe": V304_RECIPE,
+        "recipe_name": "Weizen",
+        "library": V304_LIBRARY,
+        "legacy_migrated": True,
+        "unbekannt": {"x": 1},
+    },
+}
+
+
+async def test_v304_store_contents_preserved_after_save(
+    hass: HomeAssistant,
+    setup_integration,
+    fake_switch: FakeSwitch,
+    hass_storage: dict[str, Any],
+) -> None:
+    """v3.0.4-Store lädt vollständig; nach dem ersten Speichern fehlt nur Altballast."""
+    hass_storage["brausteuerung.data"] = copy.deepcopy(V304_ENVELOPE)
+    entry = await setup_integration()
+    controller = controller_of(entry)
+    snap = controller.snapshot()
+    assert snap["recipe"] == V304_RECIPE
+    assert snap["recipe_name"] == "Weizen"
+    assert snap["library"] == V304_LIBRARY
+
+    await controller.save_recipe("Neu")
+    await hass.async_block_till_done()
+    written = hass_storage["brausteuerung.data"]
+    assert written["version"] == 1
+    assert written["key"] == "brausteuerung.data"
+    assert written["data"] == {
+        "recipe": V304_RECIPE,
+        "recipe_name": "Neu",
+        "library": [*V304_LIBRARY, {"name": "Neu", "steps": V304_RECIPE}],
+    }
+
+
+async def test_v304_entry_settings_stay_in_effect(
+    hass: HomeAssistant,
+    setup_integration,
+    fake_switch: FakeSwitch,
+) -> None:
+    """Ein v3.0.4-Entry mit eigenen Einstellungen lädt unverändert, ohne Entry-Migration."""
+    options = {
+        CONF_SENSOR_ENTITY: "sensor.kessel",
+        CONF_HEATER_ENTITY: "switch.kessel",
+        CONF_HYSTERESIS: 0.5,
+        CONF_SAFETY_OFFSET: 8.0,
+        CONF_LANGUAGE: "de",
+        CONF_UNIT: "°F",
+    }
+    hass.states.async_set("switch.kessel", "off")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="HA-Beer-Brew-Control",
+        version=1,
+        options=dict(options),
+        data={"legacy_import": {"recipe_name": "Alt"}},
+    )
+    entry.add_to_hass(hass)
+    await setup_integration(entry=entry)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.version == 1
+    assert BrauConfigFlow.VERSION == 1
+    assert not hasattr(integration, "async_migrate_entry")
+    assert dict(entry.options) == options
+
+    controller = controller_of(entry)
+    assert controller.sensor_entity == "sensor.kessel"
+    assert controller.heater_entity == "switch.kessel"
+    assert controller.hysteresis == 0.5
+    assert controller.safety_offset == 8.0
+    assert controller.language == "de"
+    assert controller.unit == "°F"
+    assert controller.snapshot()["settings"] == options
+    # Initial-OFF trifft den konfigurierten Aktor, nicht den Default.
+    assert fake_switch.off_calls("switch.kessel") == 1
+    assert fake_switch.off_calls() == 0
+
+    registry = er.async_get(hass)
+
+    def state_of(platform: str, key: str) -> str:
+        entity_id = registry.async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{key}")
+        assert entity_id is not None
+        return hass.states.get(entity_id).state
+
+    assert float(state_of("number", "hysteresis")) == 0.5
+    assert float(state_of("number", "safety_offset")) == 8.0
+    assert state_of("select", "language") == "de"
+    assert state_of("select", "unit") == "°F"

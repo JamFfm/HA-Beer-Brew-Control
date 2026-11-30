@@ -1,7 +1,7 @@
 """WebSocket-Befehle für die Karte (Design §8.2, Rechte §8.4).
 
 Decorator-Reihenfolge ist fest: ``websocket_command`` → ``require_admin`` (nur
-``library/import`` und ``settings/update``) → ``async_response``. Schemafehler
+``settings/update``) → ``async_response``. Schemafehler
 beantwortet HA selbst mit ``invalid_format``, fehlende Adminrechte mit
 ``unauthorized``.
 """
@@ -36,8 +36,6 @@ async def _async_run(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
     operation: _Operation,
-    *,
-    with_result: bool = False,
 ) -> None:
     """Führt eine Controller-Operation aus und beantwortet den Befehl."""
     controller = async_get_controller(hass)
@@ -45,11 +43,11 @@ async def _async_run(
         connection.send_error(msg["id"], "not_loaded", "HA-Beer-Brew-Control ist nicht geladen")
         return
     try:
-        result = await operation(controller, msg)
+        await operation(controller, msg)
     except BrauError as err:
         connection.send_error(msg["id"], err.translation_key, str(err))
         return
-    connection.send_result(msg["id"], result if with_result else None)
+    connection.send_result(msg["id"], None)
 
 
 def _fields(msg: dict[str, Any], *keys: str) -> dict[str, Any]:
@@ -178,22 +176,6 @@ async def ws_library_delete(
     await _async_run(hass, connection, msg, lambda c, m: c.delete_recipe(m["name"]))
 
 
-@websocket_api.websocket_command(v.ws_schema("library/import", v.IMPORT_FIELDS))
-@websocket_api.require_admin
-@websocket_api.async_response
-async def ws_library_import(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """Bibliothek aus v2.x übernehmen (nur Admin); Ergebnis ``{imported, skipped}``."""
-    await _async_run(
-        hass,
-        connection,
-        msg,
-        lambda c, m: c.import_library(m["recipes"], m.get("active_recipe_name")),
-        with_result=True,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Ablauf
 # ---------------------------------------------------------------------------
@@ -266,7 +248,6 @@ _COMMANDS = (
     ws_library_save,
     ws_library_load,
     ws_library_delete,
-    ws_library_import,
     ws_control_start,
     ws_control_stop,
     ws_control_next_rest,

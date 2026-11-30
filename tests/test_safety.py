@@ -29,7 +29,7 @@ from custom_components.brausteuerung.const import (
 )
 from custom_components.brausteuerung.controller import BrauController, BrauError
 
-STORED = {"recipe": TWO_RESTS, "recipe_name": "Helles", "library": [], "legacy_migrated": True}
+STORED = {"recipe": TWO_RESTS, "recipe_name": "Helles", "library": []}
 
 
 async def _running(

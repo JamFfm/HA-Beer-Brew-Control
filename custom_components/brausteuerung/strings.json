@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Set up HA-Beer-Brew-Control",
-        "description": "Choose the temperature sensor and the heater and set the control parameters. Values of an existing v2.x installation are pre-filled.",
+        "description": "Choose the temperature sensor and the heater and set the control parameters.",
         "data": {
           "sensor_entity": "Temperature sensor",
           "heater_entity": "Heater (switch)",
@@ -163,9 +163,6 @@
     "sensor_invalid": {
       "message": "The temperature sensor has no valid value."
     },
-    "legacy_automations_active": {
-      "message": "Automations of the old brewing control (v2.x) are still active. Remove them before starting."
-    },
     "invalid_temperature": {
       "message": "Invalid temperature (allowed: 0–100)."
     },
@@ -210,20 +207,6 @@
     },
     "internal_error": {
       "message": "Internal error. The heater was switched off for safety reasons."
-    }
-  },
-  "issues": {
-    "legacy_automations": {
-      "title": "Old brewing control automations found",
-      "description": "The automations of the old brewing control (v2.x) still exist: {entities}. Two controllers must never switch the same heater. Remove these automations (Settings → Automations & scenes). Starting a brew is blocked while one of them is enabled."
-    },
-    "legacy_helpers": {
-      "title": "Old brewing control helpers found",
-      "description": "Helpers of the old brewing control (v2.x, `input_text.brau_*`, `input_number.brau_*`, `input_select.brau_*`, `timer.brau_raststufe`, `input_button.brau_naechste_rast`) still exist. Their values have been taken over. Remove them from your configuration."
-    },
-    "legacy_resource": {
-      "title": "Old dashboard resource of the brewing card found",
-      "description": "The dashboard resource `/local/brausteuerung-card.js` of the old version is still registered. Remove it (Settings → Dashboards → Resources) and the old file from `www/`, then reload the browser. The integration provides the card itself."
     }
   },
   "services": {

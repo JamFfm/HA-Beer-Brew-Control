@@ -124,45 +124,4 @@ DATA_ACTIVE: Final = f"{DOMAIN}_active"
 DEFAULT_REST_NAME: Final = "Rast {n}"
 MODIFIED_SUFFIX: Final = {"en": "New", "de": "Neu"}
 
-# ---------------------------------------------------------------------------
-# Migration und Altlasten (v2.x)
-# ---------------------------------------------------------------------------
-# Die 13 Helfer aus configuration.yaml der v2.x.
-LEGACY_HELPERS: Final = (
-    "input_text.brau_rezept_json",
-    "input_text.brau_rezept_name",
-    "input_text.brau_sensor_entity",
-    "input_text.brau_heater_entity",
-    "input_select.brau_status",
-    "input_select.brau_language",
-    "input_select.brau_unit",
-    "input_number.brau_aktuelle_stufe",
-    "input_number.brau_solltemperatur",
-    "input_number.brau_sicherheits_offset",
-    "input_number.brau_hysterese",
-    "timer.brau_raststufe",
-    "input_button.brau_naechste_rast",
-)
-LEGACY_AUTOMATION_IDS: Final = frozenset(
-    {
-        "brausteuerung_raststufe",
-        "brausteuerung_notaus",
-        "brausteuerung_manueller_wechsel",
-        "brausteuerung_uebertemperatur",
-        "brausteuerung_komm_verlust",
-    }
-)
-# Rückfall ohne ``id``-Attribut: die aus den alten Aliasen abgeleiteten Entity-IDs.
-# Bewusst exakt statt Präfix, damit eigene ``automation.brausteuerung_*`` des
-# Benutzers (die die neue Integration bedienen) den Start nicht sperren.
-LEGACY_AUTOMATION_ENTITY_IDS: Final = frozenset(
-    {
-        "automation.brausteuerung_raststufe",
-        "automation.brausteuerung_notaus",
-        "automation.brausteuerung_manueller_stufenwechsel",
-        "automation.brausteuerung_ubertemperaturschutz",
-        "automation.brausteuerung_kommunikationsverlust",
-    }
-)
-
 NOTIFICATION_ID_PREFIX: Final = "brausteuerung_"

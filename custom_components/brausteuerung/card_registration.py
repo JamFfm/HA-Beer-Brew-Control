@@ -1,4 +1,4 @@
-"""Auslieferung der Lovelace-Karte über einen statischen Pfad (Design §9).
+"""Auslieferung der Dashboard-Karte über einen statischen Pfad (Design §9).
 
 Die Karte und ihr Logikmodul liegen in ``frontend/`` und werden unter
 ``/brausteuerung_frontend/`` ausgeliefert. ``add_extra_js_url`` bindet die Karte

@@ -25,7 +25,7 @@ from custom_components.brausteuerung.const import (
     STATUS_RUNNING,
 )
 
-STORED = {"recipe": TWO_RESTS, "recipe_name": "Helles", "library": [], "legacy_migrated": True}
+STORED = {"recipe": TWO_RESTS, "recipe_name": "Helles", "library": []}
 
 ENTITIES = {
     "sensor": (
@@ -64,7 +64,7 @@ async def test_unique_ids_and_device(
     assert device.name == "HA-Beer-Brew-Control"
     assert device.manufacturer == "HA-Beer-Brew-Control"
     assert device.model == "Maischesteuerung"
-    assert device.sw_version == "3.0.4"
+    assert device.sw_version == "3.1.0"
     assert device.entry_type is DeviceEntryType.SERVICE
     for platform, keys in ENTITIES.items():
         for key in keys:

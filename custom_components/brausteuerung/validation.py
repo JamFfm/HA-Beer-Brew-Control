@@ -98,10 +98,6 @@ def entity_id(domain: str) -> Callable[[Any], str]:
     return _wrap(logic.validate_entity_id, domain)
 
 
-# Obergrenze der Roheinträge bei library/import (Design §8.2).
-MAX_IMPORT_ITEMS = 500
-
-
 def index(value: Any) -> int:
     """Rastposition: ganze Zahl ≥ 0 (die Obergrenze prüft der Controller)."""
     value = integer(value)
@@ -133,24 +129,10 @@ def string(value: Any) -> str:
     return value
 
 
-def optional_string(value: Any) -> str | None:
-    """Zeichenkette oder ``None``."""
-    return None if value is None else string(value)
-
-
 def boolean(value: Any) -> bool:
     """Echter Wahrheitswert (keine Umwandlung aus Strings/Zahlen)."""
     if not isinstance(value, bool):
         raise vol.Invalid("expected a boolean")
-    return value
-
-
-def raw_list(value: Any) -> list[Any]:
-    """Liste mit höchstens ``MAX_IMPORT_ITEMS`` Roheinträgen (Inhalt prüft der Controller)."""
-    if not isinstance(value, list):
-        raise vol.Invalid("expected a list")
-    if len(value) > MAX_IMPORT_ITEMS:
-        raise vol.Invalid(f"höchstens {MAX_IMPORT_ITEMS} Einträge")
     return value
 
 
@@ -171,10 +153,6 @@ SAVE_FIELDS: dict[Any, Any] = {
     vol.Optional("overwrite", default=False): boolean,
 }
 NAME_FIELDS: dict[Any, Any] = {vol.Required("name"): string}
-IMPORT_FIELDS: dict[Any, Any] = {
-    vol.Required("recipes"): raw_list,
-    vol.Optional("active_recipe_name"): optional_string,
-}
 SETTINGS_FIELDS: dict[Any, Any] = {
     vol.Optional(CONF_SENSOR_ENTITY): entity_id("sensor"),
     vol.Optional(CONF_HEATER_ENTITY): entity_id("switch"),

@@ -7,7 +7,6 @@ Rezeptoperationen sind immutabel und arbeiten auf ``tuple[Rest, ...]``.
 
 from __future__ import annotations
 
-import json
 import math
 import re
 import unicodedata
@@ -304,40 +303,6 @@ def move_rest(recipe: Sequence[Rest], index: Any, direction: Any) -> tuple[Rest,
 
 
 # ---------------------------------------------------------------------------
-# Legacy (v2.x, input_text.brau_rezept_json)
-# ---------------------------------------------------------------------------
-
-
-def parse_legacy_recipe(raw: str | None) -> tuple[Rest, ...] | None:
-    """Parst das alte Rezept-JSON (kompakt ``n/t/d`` oder lang).
-
-    Jede Rast wird validiert; ein einziger Fehler verwirft das ganze Rezept (``None``).
-    """
-    if not isinstance(raw, str):
-        return None
-    try:
-        parsed = json.loads(raw)
-    except ValueError:
-        return None
-    if not isinstance(parsed, list) or len(parsed) > MAX_RESTS:
-        return None
-    rests: list[Rest] = []
-    for position, item in enumerate(parsed, start=1):
-        if not isinstance(item, Mapping):
-            return None
-        long_form = {
-            "name": item["n"] if "n" in item else item.get("name"),
-            "temperature": item["t"] if "t" in item else item.get("temperature"),
-            "duration": item["d"] if "d" in item else item.get("duration"),
-        }
-        try:
-            rests.append(Rest.from_dict(long_form, position))
-        except LogicError:
-            return None
-    return tuple(rests)
-
-
-# ---------------------------------------------------------------------------
 # Regelung
 # ---------------------------------------------------------------------------
 
@@ -456,32 +421,6 @@ def remove_recipe(library: Sequence[LibraryRecipe], name: Any) -> tuple[LibraryR
     if entry is None:
         raise LogicError("recipe_not_found")
     return tuple(item for item in library if item.name != entry.name)
-
-
-def validate_import(raw_list: Any) -> tuple[list[LibraryRecipe], int]:
-    """Validiert importierte Einträge.
-
-    Ungültige Einträge und doppelte Namen (der erste gewinnt) zählen als ``skipped``.
-    Vorhandene Namen und die Obergrenze prüft der Aufrufer gegen seine Bibliothek.
-    Ein Wert, der keine Liste ist, ergibt ``([], 0)``.
-    """
-    if not isinstance(raw_list, list | tuple):
-        return [], 0
-    valid: list[LibraryRecipe] = []
-    names: set[str] = set()
-    skipped = 0
-    for item in raw_list:
-        try:
-            recipe = LibraryRecipe.from_dict(item)
-        except LogicError:
-            skipped += 1
-            continue
-        if recipe.name in names:
-            skipped += 1
-            continue
-        names.add(recipe.name)
-        valid.append(recipe)
-    return valid, skipped
 
 
 # ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Any
 from unittest.mock import Mock, patch
 
 import pytest
@@ -19,11 +20,12 @@ from conftest import (
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 
 from custom_components.brausteuerung import controller as controller_module
-from custom_components.brausteuerung import migration
 from custom_components.brausteuerung.const import (
     DATA_ACTIVE,
+    DOMAIN,
     PHASE_HOLDING,
     STATUS_IDLE,
     STATUS_RUNNING,
@@ -36,7 +38,6 @@ STORED = {
     "recipe": TWO_RESTS,
     "recipe_name": "Helles",
     "library": [{"name": "Helles", "steps": TWO_RESTS}],
-    "legacy_migrated": True,
 }
 
 
@@ -72,12 +73,86 @@ async def test_setup_unload_reload(
     assert DATA_ACTIVE not in hass.data
 
 
+OBSOLETE_ISSUE_IDS = ("legacy_automations", "legacy_helpers", "legacy_resource")
+
+
+@pytest.mark.parametrize("create_before", [True, False])
+async def test_obsolete_repair_issues_removed_on_setup(
+    hass: HomeAssistant, setup_integration, fake_switch: FakeSwitch, create_before: bool
+) -> None:
+    """Vorher angelegte (im selben Prozess aktive) Issues sind nach dem Setup entfernt."""
+    if create_before:
+        for issue_id in OBSOLETE_ISSUE_IDS:
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=issue_id,
+            )
+    entry = await setup_integration()
+    assert entry.state is ConfigEntryState.LOADED
+    registry = ir.async_get(hass)
+    for issue_id in OBSOLETE_ISSUE_IDS:
+        assert registry.async_get_issue(DOMAIN, issue_id) is None
+    assert not [key for key in registry.issues if key[0] == DOMAIN]
+
+
+async def test_obsolete_inactive_issues_from_storage_removed(
+    hass: HomeAssistant,
+    setup_integration,
+    fake_switch: FakeSwitch,
+    hass_storage: dict[str, Any],
+) -> None:
+    """Nach einem Neustart lädt 3.0.x-Issues inaktiv aus der Datei; das Setup entfernt sie."""
+    hass_storage["repairs.issue_registry"] = {
+        "version": 1,
+        "minor_version": 2,
+        "key": "repairs.issue_registry",
+        "data": {
+            "issues": [
+                {
+                    "created": "2026-10-01T12:00:00+00:00",
+                    "dismissed_version": None,
+                    "domain": DOMAIN,
+                    "is_persistent": False,
+                    "issue_id": issue_id,
+                }
+                for issue_id in OBSOLETE_ISSUE_IDS
+            ]
+        },
+    }
+    registry = ir.async_get(hass)
+    await registry._async_load()  # noqa: SLF001 - Neustart nachstellen
+    for issue_id in OBSOLETE_ISSUE_IDS:
+        issue = registry.async_get_issue(DOMAIN, issue_id)
+        assert issue is not None
+        assert issue.active is False
+
+    entry = await setup_integration()
+    assert entry.state is ConfigEntryState.LOADED
+    assert not [key for key in registry.issues if key[0] == DOMAIN]
+
+
+async def test_issue_cleanup_failure_does_not_block_setup(
+    hass: HomeAssistant, setup_integration, fake_switch: FakeSwitch
+) -> None:
+    """Werfendes ``async_delete_issue``: Setup läuft weiter, jede ID wird versucht."""
+    with patch("custom_components.brausteuerung.ir") as mock_ir:
+        mock_ir.async_delete_issue.side_effect = RuntimeError
+        entry = await setup_integration()
+    assert entry.state is ConfigEntryState.LOADED
+    assert fake_switch.off_calls() == 1
+    assert mock_ir.async_delete_issue.call_count == 3
+
+
 async def test_snapshot_contents(hass: HomeAssistant, setup_integration, fake_switch) -> None:
     """Snapshot enthält Rezept, Name, Bibliothek und Einstellungen."""
     entry = await setup_integration(stored=STORED)
     snap = controller_of(entry).snapshot()
     assert snap["loaded"] is True
-    assert snap["version"] == "3.0.4"
+    assert snap["version"] == "3.1.0"
     assert snap["status"] == STATUS_IDLE
     assert snap["recipe_name"] == "Helles"
     assert snap["recipe"] == TWO_RESTS
@@ -465,11 +540,9 @@ async def test_initial_off_single_attempt_on_sync_failure(
 ) -> None:
     """Review R4-2: HA läuft, Switch wirft sofort → genau ein turn_off beim Setup."""
     fake_switch.mode = "raise"
-    with patch.object(migration, "async_check_legacy", wraps=migration.async_check_legacy) as check:
-        await setup_integration()
-        await hass.async_block_till_done()
+    await setup_integration()
+    await hass.async_block_till_done()
     assert fake_switch.off_calls() == 1
-    assert check.call_count == 1
 
 
 async def test_initial_off_state_change_triggers_immediately(

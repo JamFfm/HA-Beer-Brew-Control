@@ -6,9 +6,8 @@
  * Seit v3.0.0 liegt die gesamte Regelungs-, Sicherheits-, Rezept- und
  * Bibliothekslogik in der Python-Integration (`logic.py`, hypothesis-getestet).
  * Dieses Modul enthält nur noch, was die Karte für Anzeige und sofortiges
- * Eingabe-Feedback braucht: Eingabeprüfungen, Anzeigeprädikate, das robuste
- * Parsen der alten Bibliothek (einmalige Migration), die Graph-Helfer und die
- * Übersetzungen. Alle Funktionen sind rein (keine HA-Seiteneffekte, kein DOM)
+ * Eingabe-Feedback braucht: Eingabeprüfungen, Anzeigeprädikate, die Graph-Helfer
+ * und die Übersetzungen. Alle Funktionen sind rein (keine HA-Seiteneffekte, kein DOM)
  * und damit in Vitest direkt importierbar und mit fast-check testbar.
  *
  * @module brausteuerung-logic
@@ -187,7 +186,7 @@ export function shouldUpdateDecision(showSettings, editIndex, changedProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Rezeptname und alte Bibliothek (Req 12, 16)
+// Rezeptname (Req 16)
 // ---------------------------------------------------------------------------
 
 /**
@@ -209,36 +208,6 @@ function normalizeRecipeName(name) {
 export function displayRecipeName(name, placeholder = 'Neues Rezept') {
   const trimmed = normalizeRecipeName(name);
   return trimmed !== '' ? trimmed : placeholder;
-}
-
-/**
- * Parst den Rohwert der alten Bibliothek aus dem HA-Benutzerspeicher robust
- * (Req 12.8). Wird nur noch für die einmalige Migration nach v3.0.0 genutzt;
- * die eigentliche Prüfung jedes Eintrags macht der Server (`library/import`).
- *
- * Akzeptiert sowohl bereits geparste Arrays als auch JSON-Strings. Bei
- * ungültigem JSON, fehlendem Wert oder Nicht-Array wird eine leere Bibliothek
- * `[]` geliefert. Einträge ohne gültige Struktur (`name`-String und
- * `steps`-Array) werden verworfen.
- *
- * @param {unknown} raw Rohwert (Array, JSON-String, null, …).
- * @returns {Array} Geparste, bereinigte Bibliothek.
- */
-export function parseLibrary(raw) {
-  let data = raw;
-  if (typeof raw === 'string') {
-    try {
-      data = JSON.parse(raw);
-    } catch {
-      return [];
-    }
-  }
-  if (!Array.isArray(data)) {
-    return [];
-  }
-  return data
-    .filter((r) => r && typeof r.name === 'string' && Array.isArray(r.steps))
-    .map((r) => ({ name: r.name, steps: r.steps }));
 }
 
 // ---------------------------------------------------------------------------
@@ -812,12 +781,10 @@ export const TRANSLATIONS = Object.freeze({
     err_not_configured: 'Sensor and heater are not configured.',
     err_heater_unavailable: 'The heater switch is unavailable.',
     err_sensor_invalid: 'The temperature sensor has no valid value.',
-    err_legacy_automations_active: 'Old Brew Control automations are still active. Please disable or remove them first.',
     err_storage_error: 'Saving failed. Please try again.',
     err_internal_error: 'Internal error. The heater was switched off for safety.',
     err_generic: 'Action failed ({code}).',
     err_version_mismatch: 'Card version {card} does not match integration version {server}. Please reload the page.',
-    import_skipped: '{n} recipes from the old library could not be imported.',
     // Editor
     editor_note: 'Configuration via Settings → Devices & services → HA-Beer-Brew-Control or ⚙️ in the card.',
   },
@@ -905,12 +872,10 @@ export const TRANSLATIONS = Object.freeze({
     err_not_configured: 'Sensor und Heizung sind nicht konfiguriert.',
     err_heater_unavailable: 'Der Heizungs-Aktor ist nicht verfügbar.',
     err_sensor_invalid: 'Der Temperatursensor liefert keinen gültigen Wert.',
-    err_legacy_automations_active: 'Alte Brausteuerung-Automationen sind noch aktiv. Bitte zuerst deaktivieren oder entfernen.',
     err_storage_error: 'Speichern fehlgeschlagen. Bitte erneut versuchen.',
     err_internal_error: 'Interner Fehler. Die Heizung wurde sicherheitshalber ausgeschaltet.',
     err_generic: 'Aktion fehlgeschlagen ({code}).',
     err_version_mismatch: 'Kartenversion {card} passt nicht zur Integrationsversion {server}. Bitte die Seite neu laden.',
-    import_skipped: '{n} Rezepte aus der alten Bibliothek konnten nicht übernommen werden.',
     editor_note: 'Konfiguration über Einstellungen → Geräte & Dienste → HA-Beer-Brew-Control bzw. ⚙️ in der Karte.',
   },
 });

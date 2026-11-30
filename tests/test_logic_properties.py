@@ -476,48 +476,6 @@ def test_p12_invalid_states(state: object) -> None:
 
 
 # ---------------------------------------------------------------------------
-# parse_legacy_recipe
-# ---------------------------------------------------------------------------
-
-
-def test_parse_legacy_compact_and_long() -> None:
-    compact = '[{"n":"Eiweißrast","t":55,"d":15},{"n":"","t":63.5,"d":45}]'
-    assert logic.parse_legacy_recipe(compact) == (
-        Rest("Eiweißrast", 55.0, 15),
-        Rest("Rast 2", 63.5, 45),
-    )
-    long = '[{"name":"Maltose","temperature":63,"duration":30}]'
-    assert logic.parse_legacy_recipe(long) == (Rest("Maltose", 63.0, 30),)
-    assert logic.parse_legacy_recipe("[]") == ()
-
-
-@pytest.mark.parametrize(
-    "raw",
-    [
-        None,
-        "",
-        " ",
-        "kaputt",
-        "{}",
-        '[{"n":"a","t":101,"d":10}]',
-        '[{"n":"a","t":50,"d":10},{"n":"b","t":50,"d":0}]',
-        '[{"n":"a","t":50,"d":1.5}]',
-        '[{"n":"a","t":true,"d":10}]',
-        "[1]",
-        json.dumps([{"n": "a", "t": 50, "d": 1}] * (MAX_RESTS + 1)),
-    ],
-)
-def test_parse_legacy_invalid(raw: str | None) -> None:
-    assert logic.parse_legacy_recipe(raw) is None
-
-
-@given(recipes)
-def test_parse_legacy_roundtrip_compact(recipe: tuple[Rest, ...]) -> None:
-    raw = json.dumps([{"n": r.name, "t": r.temperature, "d": r.duration} for r in recipe])
-    assert logic.parse_legacy_recipe(raw) == recipe
-
-
-# ---------------------------------------------------------------------------
 # P16: Bibliotheksoperationen
 # ---------------------------------------------------------------------------
 
@@ -563,25 +521,6 @@ def test_find_recipe_edge_cases() -> None:
     assert logic.find_recipe(library, "") is None
     assert logic.find_recipe(library, None) is None
     assert logic.find_recipe(library, "helles") is None
-
-
-def test_validate_import() -> None:
-    raw = [
-        {"name": "Helles", "steps": [{"name": "", "temperature": 63, "duration": 30}]},
-        {"name": "Helles", "steps": []},
-        {"name": "", "steps": []},
-        {"name": "Kaputt", "steps": [{"name": "a", "temperature": 200, "duration": 1}]},
-        {"name": "Ohne Steps"},
-        "kein dict",
-        {"name": "Bock", "steps": []},
-    ]
-    valid, skipped = logic.validate_import(raw)
-    assert valid == [
-        LibraryRecipe("Helles", (Rest("Rast 1", 63.0, 30),)),
-        LibraryRecipe("Bock", ()),
-    ]
-    assert skipped == 5
-    assert logic.validate_import("keine Liste") == ([], 0)
 
 
 # ---------------------------------------------------------------------------
