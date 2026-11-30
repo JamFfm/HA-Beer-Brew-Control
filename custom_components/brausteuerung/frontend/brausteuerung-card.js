@@ -2,7 +2,7 @@
  * brausteuerung-card.js
  *
  * Custom-Dashboard-Karte der Brausteuerung (LitElement-basiert), ausgeliefert von
- * der Integration `brausteuerung` (v3.1.0).
+ * der Integration `brausteuerung` (v3.1.1).
  *
  * Die Karte ist ein dünner Client: Regelung, Sicherheitsfunktionen, Rezept und
  * Bibliothek laufen serverseitig in der Python-Integration. Die Karte
@@ -24,7 +24,7 @@
 // Der Cache-Buster ist die Query `?v=<Manifest-Version>`, mit der die
 // Integration die Karte per `add_extra_js_url` einbindet; das Logikmodul wird
 // mit genau derselben Query nachgeladen (keine handgepflegte Version im Import).
-const VERSION = "3.1.0";
+const VERSION = "3.1.1";
 
 /**
  * URL des Logikmoduls zur (absoluten) URL der Karte: gleiches Verzeichnis,
@@ -52,6 +52,7 @@ const {
   canStart,
   clampGraphHours,
   buildHistoryGraphConfig,
+  buildEntityOptions,
   translate,
   resolveLanguage,
   resolveUnit,
@@ -89,6 +90,10 @@ class BrausteuerungCard extends LitElement {
       // vorliegt bzw. die Integration nicht geladen ist (Design §12.1).
       _snapshot: { type: Object },
       _notLoaded: { type: Boolean },
+      // Zustand der Entitäten-Auswahl im Einstellungen-Panel (Bugfix 3.1.1):
+      // Filtertexte, „Alle Sensoren anzeigen" und die (noch nicht
+      // gespeicherte) Auswahl. `null` = Panel frisch geöffnet.
+      _picker: { type: Object },
     };
   }
 
@@ -104,6 +109,7 @@ class BrausteuerungCard extends LitElement {
     this._showLibrary = false;
     this._snapshot = null;
     this._notLoaded = false;
+    this._picker = null;
     // Abo-Verwaltung (Design §12.1): Promise aus `subscribeMessage`, der
     // einzige Retry-Timer und der Verbindungszustand des Elements.
     this._unsubPromise = null;
@@ -840,11 +846,12 @@ class BrausteuerungCard extends LitElement {
     // Reine hass-/Snapshot-Updates nur während der Inline-Bearbeitung einer
     // Rast unterdrücken (damit aktive Eingabefelder erhalten bleiben, Req
     // 7.1/7.2). Ist NUR das Settings-Panel offen, weiterhin rendern, damit der
-    // Heizungs-Schalter (Farbe/Flamme) live aktualisiert — die
-    // Settings-Eingabefelder binden an stabile Getter und bleiben erhalten.
+    // Heizungs-Schalter (Farbe/Flamme) live aktualisiert — Filter und
+    // Auswahl der Entitäten liegen in `_picker` und bleiben erhalten.
     if (this._editIndex >= 0) {
       return (
         changedProps.has("_showSettings") ||
+        changedProps.has("_picker") ||
         changedProps.has("_editIndex") ||
         changedProps.has("_localRecipe")
       );
@@ -1106,6 +1113,35 @@ class BrausteuerungCard extends LitElement {
   _toggleSettings() {
     this._showSettings = !this._showSettings;
     this._errorMessage = "";
+    // Beim Öffnen/Schließen Filter und Auswahl zurücksetzen: Vorbelegt wird
+    // wieder der aktuell konfigurierte Sensor/Aktor.
+    this._picker = null;
+  }
+
+  /**
+   * Zustand der Entitäten-Auswahl; ohne Eingaben vorbelegt mit der
+   * aktuellen Konfiguration.
+   * @returns {{sensorFilter: string, heaterFilter: string, showAllSensors: boolean, sensor: string, heater: string}}
+   */
+  get _pickerState() {
+    return {
+      sensorFilter: "",
+      heaterFilter: "",
+      showAllSensors: false,
+      sensor: this._configuredSensor ?? "",
+      heater: this._configuredHeater ?? "",
+      ...(this._picker ?? {}),
+    };
+  }
+
+  /**
+   * Ändert einen Wert der Entitäten-Auswahl (neues Objekt → Re-Render).
+   * Übernommen wird erst beim Speichern (`_saveSettings`).
+   * @param {string} key Schlüssel aus `_pickerState`.
+   * @param {string|boolean} value Neuer Wert.
+   */
+  _setPicker(key, value) {
+    this._picker = { ...this._pickerState, [key]: value };
   }
 
   // =========================================================================
@@ -1510,6 +1546,7 @@ class BrausteuerungCard extends LitElement {
         padding: 10px 12px;
       }
       input[type="text"],
+      input[type="search"],
       input[type="number"] {
         padding: 6px 8px;
         border: 1px solid var(--divider-color, #ccc);
@@ -1539,6 +1576,14 @@ class BrausteuerungCard extends LitElement {
         font-size: 0.85em;
         color: var(--secondary-text-color);
         margin-top: 8px;
+      }
+      .check-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.85em;
+        color: var(--secondary-text-color);
+        margin-top: 4px;
       }
       .field {
         width: 100%;
@@ -2251,52 +2296,137 @@ class BrausteuerungCard extends LitElement {
   }
 
   /**
-   * Render des Settings-Panels mit `<datalist>`-Autovervollständigung für
-   * Sensor (`sensor.*`) und Heizung (`switch.*`) (Req 5.1, 6.1, 6.3, 7.3).
+   * Beschriftung einer Option der Entitäten-Auswahl: Anzeigename, Entity-ID
+   * und beim Sensor der aktuelle Wert mit Einheit, beim Aktor der Zustand.
+   * Fehlt die Entität in `hass.states`, steht stattdessen „nicht gefunden".
+   * @param {{id: string, name: string, stateObj: (Object|undefined), missing: boolean}} option
+   * @param {boolean} withUnit Wert mit Einheit (Sensor) statt reinem Zustand.
+   * @returns {string}
+   */
+  _entityOptionLabel(option, withUnit) {
+    if (option.id === "") return this._t("select_entity");
+    const head = option.name === option.id ? option.id : `${option.name} (${option.id})`;
+    if (option.missing) return `${head} – ${this._t("entity_not_found")}`;
+    const state = option.stateObj?.state ?? "";
+    const unit = withUnit ? option.stateObj?.attributes?.unit_of_measurement ?? "" : "";
+    const value = unit ? `${state} ${unit}` : state;
+    return value ? `${head} – ${value}` : head;
+  }
+
+  /**
+   * Eine Entitäten-Auswahl: Filterfeld plus `<select>` mit allen Treffern
+   * (Bugfix 3.1.1). Nur Standard-Elemente und `hass.states`, keine internen
+   * HA-Frontend-Komponenten.
    *
-   * Es werden bewusst `<input list=...>`-Felder mit `<datalist>` verwendet,
-   * damit die Auswahlliste sich bei Auswahl nicht schließt und Eingaben nicht
-   * verworfen werden. Die Felder lösen KEIN `requestUpdate` aus; Re-Renders
-   * durch `hass`-Änderungen sind zugelassen (Heizungs-Schalter bleibt live) —
-   * die `.value`-Bindings an stabile Getter überschreiben getippten Text nicht.
+   * Render-Stabilität: Filtertext und Auswahl liegen in `_picker` (reaktiv).
+   * Ein `hass`-Update ändert sie nicht; Lit verwendet Filterfeld und
+   * `<select>` weiter (gleiches Template), Fokus und Cursor bleiben. Das
+   * `.value` des Filterfelds wird nur geschrieben, wenn es sich vom zuletzt
+   * gesetzten Wert unterscheidet. Gespeichert wird erst über `_saveSettings`,
+   * das den Wert des `<select>` liest.
+   *
+   * @param {Object} cfg
+   * @param {string} cfg.id DOM-ID des `<select>` (`settings-sensor`/`settings-heater`).
+   * @param {string} cfg.label Beschriftung.
+   * @param {string} cfg.ariaFilter `aria-label` des Filterfelds.
+   * @param {string} cfg.filterKey Schlüssel des Filtertexts in `_picker`.
+   * @param {string} cfg.selectedKey Schlüssel der Auswahl in `_picker`.
+   * @param {{options: Array, matchCount: number}} cfg.list Ergebnis von `buildEntityOptions`.
+   * @param {boolean} cfg.withUnit Optionen mit Wert und Einheit (Sensor).
+   * @param {import("lit").TemplateResult|string} [cfg.extra] Zusatz unter dem Filter.
+   * @returns {import("lit").TemplateResult}
+   */
+  _renderEntityPicker(cfg) {
+    const picker = this._pickerState;
+    const selected = picker[cfg.selectedKey];
+    return html`
+      <label class="field-label" for=${cfg.id}>${cfg.label}</label>
+      <input
+        id=${`${cfg.id}-filter`}
+        class="field"
+        type="search"
+        aria-label=${cfg.ariaFilter}
+        placeholder=${this._t("entity_filter_placeholder")}
+        .value=${picker[cfg.filterKey]}
+        @input=${(e) => this._setPicker(cfg.filterKey, e.target.value)}
+      />
+      ${cfg.extra ?? ""}
+      <select
+        id=${cfg.id}
+        class="field"
+        @change=${(e) => this._setPicker(cfg.selectedKey, e.target.value)}
+      >
+        ${cfg.list.options.map(
+          (o) => html`<option value=${o.id} .selected=${o.id === selected}>${this._entityOptionLabel(o, cfg.withUnit)}</option>`
+        )}
+        ${cfg.list.matchCount === 0
+          ? html`<option disabled value="__none__">${this._t("no_matches")}</option>`
+          : ""}
+      </select>
+    `;
+  }
+
+  /**
+   * Render des Settings-Panels (Req 5.1, 6.1, 6.3, 7.3). Sensor und Heizung
+   * werden aus allen passenden HA-Entitäten gewählt (Bugfix 3.1.1, vorher
+   * `<datalist>`, das nur zum Feldinhalt passende Vorschläge zeigte):
+   * Sensoren standardmäßig nur Temperatursensoren (`device_class
+   * temperature` oder Einheit °C/°F), mit „Alle Sensoren anzeigen" alle
+   * `sensor.*`; Aktoren alle `switch.*` (die einzige Domäne, die der Server
+   * als Heizung annimmt). Re-Renders durch `hass`-Änderungen sind zugelassen
+   * (Heizungs-Schalter bleibt live), Filter und Auswahl bleiben erhalten.
    *
    * @returns {import("lit").TemplateResult}
    */
   _renderSettings() {
     const states = this.hass?.states ?? {};
-    const entityIds = Object.keys(states);
-    const sensorIds = entityIds.filter((id) => id.startsWith("sensor."));
-    const switchIds = entityIds.filter((id) => id.startsWith("switch."));
+    const picker = this._pickerState;
+    const sensors = buildEntityOptions(states, {
+      domain: "sensor",
+      filter: picker.sensorFilter,
+      temperatureOnly: !picker.showAllSensors,
+      selected: picker.sensor,
+    });
+    const heaters = buildEntityOptions(states, {
+      domain: "switch",
+      filter: picker.heaterFilter,
+      selected: picker.heater,
+    });
 
     return html`
       <div class="settings">
         <h3>${this._t("settings_tt")}</h3>
 
-        <label class="field-label" for="settings-sensor">${this._t("sensor_label")}</label>
-        <input
-          id="settings-sensor"
-          class="field"
-          type="text"
-          list="sensor-options"
-          placeholder="sensor.brau_temperatur"
-          .value=${this._configuredSensor}
-        />
-        <datalist id="sensor-options">
-          ${sensorIds.map((id) => html`<option value=${id}></option>`)}
-        </datalist>
+        ${this._renderEntityPicker({
+          id: "settings-sensor",
+          label: this._t("sensor_label"),
+          ariaFilter: this._t("sensor_filter_aria"),
+          filterKey: "sensorFilter",
+          selectedKey: "sensor",
+          list: sensors,
+          withUnit: true,
+          extra: html`
+            <label class="check-label" for="settings-show-all-sensors">
+              <input
+                id="settings-show-all-sensors"
+                type="checkbox"
+                .checked=${picker.showAllSensors}
+                @change=${(e) => this._setPicker("showAllSensors", e.target.checked)}
+              />
+              ${this._t("show_all_sensors")}
+            </label>
+          `,
+        })}
 
-        <label class="field-label" for="settings-heater">${this._t("heater_label")}</label>
-        <input
-          id="settings-heater"
-          class="field"
-          type="text"
-          list="switch-options"
-          placeholder="switch.brau_heizung"
-          .value=${this._configuredHeater}
-        />
-        <datalist id="switch-options">
-          ${switchIds.map((id) => html`<option value=${id}></option>`)}
-        </datalist>
+        ${this._renderEntityPicker({
+          id: "settings-heater",
+          label: this._t("heater_label"),
+          ariaFilter: this._t("heater_filter_aria"),
+          filterKey: "heaterFilter",
+          selectedKey: "heater",
+          list: heaters,
+          withUnit: false,
+        })}
 
         <label class="field-label" for="settings-hysteresis">
           ${this._t("hysteresis_label", { unit: this._unit })}

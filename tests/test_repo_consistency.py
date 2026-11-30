@@ -166,7 +166,7 @@ def test_versions_match() -> None:
     package_version = _load(REPO / "package.json")["version"]
     match = re.search(r'const VERSION = "([^"]+)";', CARD.read_text(encoding="utf-8"))
     assert match is not None
-    assert manifest_version == package_version == match.group(1) == "3.1.0"
+    assert manifest_version == package_version == match.group(1) == "3.1.1"
 
 
 @pytest.mark.parametrize(

@@ -75,8 +75,11 @@ def _schema() -> vol.Schema:
     """Formular beider Flows (Selektoren nach §8.1)."""
     return vol.Schema(
         {
+            # device_class filtert nur die Liste im HA-Frontend; die
+            # Selektor-Prüfung beim Absenden prüft allein die Domäne. Ein schon
+            # konfigurierter Sensor ohne device_class bleibt daher gültig.
             vol.Required(CONF_SENSOR_ENTITY): EntitySelector(
-                EntitySelectorConfig(domain="sensor")
+                EntitySelectorConfig(domain="sensor", device_class="temperature")
             ),
             vol.Required(CONF_HEATER_ENTITY): EntitySelector(
                 EntitySelectorConfig(domain="switch")

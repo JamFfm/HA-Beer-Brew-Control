@@ -115,7 +115,7 @@ Frontend ein.
 
 **Notlösung, nur falls die Karte nicht im Kartenpicker erscheint:** unter
 **Einstellungen → Dashboards → Ressourcen** die Ressource
-`/brausteuerung_frontend/brausteuerung-card.js?v=3.1.0` vom Typ
+`/brausteuerung_frontend/brausteuerung-card.js?v=3.1.1` vom Typ
 **JavaScript-Modul** eintragen.
 
 ---
@@ -311,6 +311,23 @@ Abschalttemperatur). Diese Einstellungen dürfen nur
 ebenso unter **Einstellungen → Geräte & Dienste → HA-Beer-Brew-Control → Konfigurieren**
 erreichbar. Sensor und Heizung lassen sich während eines laufenden Brauvorgangs
 nicht wechseln.
+
+**Sensor und Heizung in der Karte auswählen:** Unter **Temperatursensor** und
+**Heizungs-Aktor** gibt es je ein Filterfeld („Nach Name oder Entity-ID
+filtern“) und eine Auswahlliste mit allen passenden Home-Assistant-Entitäten,
+sortiert nach Namen. Jeder Eintrag zeigt Namen, Entity-ID und beim Sensor den
+aktuellen Wert mit Einheit, beim Aktor den Zustand. Der Filter sucht Teile des
+Namens oder der Entity-ID, ohne Groß-/Kleinschreibung. Standardmäßig erscheinen
+nur Temperatursensoren (`device_class: temperature` oder Einheit °C/°F);
+**Alle Sensoren anzeigen** listet jede `sensor.*`-Entität, z. B. Template-Sensoren
+ohne Device-Class. Die Aktor-Liste enthält alle `switch.*`-Entitäten. Die
+konfigurierte Entität ist immer vorausgewählt, auch wenn sie nicht zum Filter
+passt; existiert sie nicht mehr, ist sie mit „nicht gefunden“ markiert. Passt
+nichts, zeigt die Liste „Keine Treffer“. Übernommen wird erst mit
+**✓ Speichern**. Die Einheit des Sensors wird nicht auf die Temperatureinheit der
+Karte übertragen. Im Konfigurationsdialog der Integration zeigt die Sensorliste
+nur Sensoren mit `device_class: temperature`; ein bereits konfigurierter Sensor
+ohne Device-Class bleibt gültig.
 
 ---
 
@@ -548,7 +565,7 @@ anschließend in HA-Beer-Brew-Control als Temperatursensor auswählen. Beispiele
 
 Updates kommen über HACS (**HACS → HA-Beer-Brew-Control → Aktualisieren**, danach
 Home Assistant neu starten). Ein manuelles Versionieren der Ressource entfällt:
-Die Integration bindet die Karte mit ihrer Version (`?v=3.1.0`) ein, der Browser
+Die Integration bindet die Karte mit ihrer Version (`?v=3.1.1`) ein, der Browser
 lädt nach einem Update automatisch die neue Datei. Passt die geladene Karte nicht
 zur Version der Integration, zeigt die Karte einen Hinweis; dann die Seite neu
 laden.
@@ -597,7 +614,7 @@ Fassungen synchron sind.
    mit Beschreibung und Topics anlegen; die
    Action `Validate` (HACS und hassfest) muss grün sein.
 2. Das Icon liegt unter `custom_components/brausteuerung/brand/icon.png`.
-3. Ein GitHub-**Release** (z. B. `v3.1.0`) erstellen. Vorher prüfen, dass der
+3. Ein GitHub-**Release** (z. B. `v3.1.1`) erstellen. Vorher prüfen, dass der
    Ordner `custom_components/brausteuerung/` auf GitHub vollständig ist (alle
    `*.py`-Dateien und `translations/`, aber kein `__pycache__/`).
 4. Pull Request im Repository `hacs/default` stellen (Datei `integration`).
@@ -605,6 +622,19 @@ Fassungen synchron sind.
 ---
 
 ## 16. CHANGELOG
+
+### 3.1.1
+
+- Behoben: In den Einstellungen der Karte ließen sich Sensor und Heizung nur auf die
+  bereits konfigurierte Entität setzen (der Browser filterte die Vorschläge nach
+  dem Feldinhalt). Die Karte bietet jetzt eine Auswahlliste aller passenden
+  Entitäten mit Filterfeld, Namen, Entity-ID und aktuellem Wert.
+- Neu: Standardmäßig zeigt die Sensorliste nur Temperatursensoren
+  (`device_class: temperature` oder °C/°F); **Alle Sensoren anzeigen** hebt diesen
+  Filter auf.
+- Geändert: Der Konfigurationsdialog der Integration listet nur Sensoren mit
+  `device_class: temperature`. Die serverseitige Prüfung ist unverändert; die
+  Heizung bleibt eine `switch.*`-Entität.
 
 ### 3.1.0
 

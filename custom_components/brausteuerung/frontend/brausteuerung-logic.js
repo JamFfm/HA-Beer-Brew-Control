@@ -681,6 +681,97 @@ export function resolveUnit(raw) {
   return SUPPORTED_UNITS.includes(raw) ? raw : DEFAULT_UNIT;
 }
 
+// ---------------------------------------------------------------------------
+// Entitäten-Auswahl im Einstellungen-Panel (Bugfix 3.1.1)
+// ---------------------------------------------------------------------------
+//
+// Reine Hilfen über `hass.states` (öffentliche Daten, keine HA-Interna). Die
+// Karte zeigt damit eine echte Auswahl statt `<datalist>`, das nur zum
+// Feldinhalt passende Vorschläge anbot. Die verbindliche Prüfung der
+// Entity-ID (Domäne `sensor` bzw. `switch`) macht weiterhin der Server.
+
+/**
+ * Einheiten, an denen ein Sensor ohne `device_class` als Temperatursensor
+ * erkannt wird. Bewusst nur °C/°F wie die Anzeigeeinheiten der Karte: Kelvin
+ * ist beim Maischen unüblich, und ein Kelvin-Sensor mit
+ * `device_class: temperature` wird ohnehin über die Device-Class erkannt.
+ * @type {string[]}
+ */
+export const TEMPERATURE_UNITS = Object.freeze(['°C', '°F']);
+
+/**
+ * Ist der Zustand ein Temperatursensor? `device_class == 'temperature'` ODER
+ * Einheit °C/°F (selbstgebaute Template-Sensoren ohne Device-Class).
+ * @param {Object|undefined} stateObj Zustand aus `hass.states`.
+ * @returns {boolean}
+ */
+export function isTemperatureSensor(stateObj) {
+  const attrs = stateObj?.attributes ?? {};
+  return (
+    attrs.device_class === 'temperature' || TEMPERATURE_UNITS.includes(attrs.unit_of_measurement)
+  );
+}
+
+/**
+ * Anzeigename einer Entität: `friendly_name`, sonst die Entity-ID.
+ * @param {string} entityId Entity-ID.
+ * @param {Object|undefined} stateObj Zustand aus `hass.states`.
+ * @returns {string}
+ */
+export function entityDisplayName(entityId, stateObj) {
+  const name = stateObj?.attributes?.friendly_name;
+  return typeof name === 'string' && name.trim() !== '' ? name : entityId;
+}
+
+/**
+ * Optionen einer Entitäten-Auswahl.
+ *
+ * Treffer: Entitäten der Domäne, optional nur Temperatursensoren, gefiltert
+ * nach Teilstring (ohne Groß-/Kleinschreibung) in Anzeigename ODER Entity-ID,
+ * sortiert nach Anzeigename (dann Entity-ID). Die gewählte Entität steht immer
+ * in der Liste — auch außerhalb des Filters (vorn) und auch, wenn sie in
+ * `states` fehlt (`missing: true`). Ohne Auswahl steht vorn ein leerer Eintrag
+ * (`id: ''`), damit der Browser nicht stillschweigend den ersten Treffer wählt.
+ *
+ * @param {Object<string, Object>} states `hass.states`.
+ * @param {Object} opts
+ * @param {string} opts.domain Domäne ohne Punkt, z. B. 'sensor'.
+ * @param {string} [opts.filter] Filtertext.
+ * @param {boolean} [opts.temperatureOnly] Nur Temperatursensoren.
+ * @param {string} [opts.selected] Gewählte Entity-ID.
+ * @returns {{options: Array<{id: string, name: string, stateObj: (Object|undefined), missing: boolean}>, matchCount: number}}
+ */
+export function buildEntityOptions(states, opts) {
+  const all = states && typeof states === 'object' ? states : {};
+  const prefix = `${opts.domain}.`;
+  const needle = String(opts.filter ?? '').trim().toLowerCase();
+  const selected = typeof opts.selected === 'string' ? opts.selected : '';
+  const matches = Object.keys(all)
+    .filter((id) => id.startsWith(prefix))
+    .filter((id) => !opts.temperatureOnly || isTemperatureSensor(all[id]))
+    .map((id) => ({ id, name: entityDisplayName(id, all[id]), stateObj: all[id], missing: false }))
+    .filter(
+      (o) =>
+        needle === '' ||
+        o.name.toLowerCase().includes(needle) ||
+        o.id.toLowerCase().includes(needle)
+    )
+    .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const options = matches.slice();
+  if (selected === '') {
+    options.unshift({ id: '', name: '', stateObj: undefined, missing: false });
+  } else if (!matches.some((o) => o.id === selected)) {
+    const stateObj = all[selected];
+    options.unshift({
+      id: selected,
+      name: entityDisplayName(selected, stateObj),
+      stateObj,
+      missing: stateObj === undefined,
+    });
+  }
+  return { options, matchCount: matches.length };
+}
+
 /**
  * Übersetzungstabelle. Jeder Schlüssel existiert in beiden Sprachen.
  * Platzhalter im Format `{name}` werden über `vars` ersetzt.
@@ -754,6 +845,13 @@ export const TRANSLATIONS = Object.freeze({
     // Settings
     sensor_label: 'Temperature sensor',
     heater_label: 'Heater switch',
+    entity_filter_placeholder: 'Filter by name or entity ID',
+    sensor_filter_aria: 'Filter temperature sensors',
+    heater_filter_aria: 'Filter heater switches',
+    show_all_sensors: 'Show all sensors',
+    entity_not_found: 'not found',
+    no_matches: 'No matches',
+    select_entity: '— please select —',
     hysteresis_label: 'Hysteresis ({unit}, > 0 to 5)',
     unit_label: 'Temperature unit',
     // Errors
@@ -846,6 +944,13 @@ export const TRANSLATIONS = Object.freeze({
     active_recipe_tt: 'Aktives Rezept',
     sensor_label: 'Temperatursensor',
     heater_label: 'Heizungs-Aktor',
+    entity_filter_placeholder: 'Nach Name oder Entity-ID filtern',
+    sensor_filter_aria: 'Temperatursensoren filtern',
+    heater_filter_aria: 'Heizungs-Aktoren filtern',
+    show_all_sensors: 'Alle Sensoren anzeigen',
+    entity_not_found: 'nicht gefunden',
+    no_matches: 'Keine Treffer',
+    select_entity: '— bitte wählen —',
     hysteresis_label: 'Hysterese ({unit}, > 0 bis 5)',
     unit_label: 'Temperatureinheit',
     err_lib_load: 'Rezept-Bibliothek konnte nicht geladen werden.',

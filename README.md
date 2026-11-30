@@ -116,7 +116,7 @@ under `/brausteuerung_frontend/` and registers it in the frontend automatically.
 
 **Fallback, only if the card does not appear in the card picker:** under
 **Settings → Dashboards → Resources** add the resource
-`/brausteuerung_frontend/brausteuerung-card.js?v=3.1.0` of type
+`/brausteuerung_frontend/brausteuerung-card.js?v=3.1.1` of type
 **JavaScript module**.
 
 ---
@@ -306,6 +306,22 @@ temperature). Only **administrators** may change these settings (see
 [Permission model](#9-permission-model)); they are also available under
 **Settings → Devices & services → HA-Beer-Brew-Control → Configure**. Sensor and
 heater cannot be changed while a brew is running.
+
+**Choosing sensor and heater in the card:** Below **Temperature sensor** and
+**Heater switch** there is a filter field (“Filter by name or entity ID”) and a
+selection list with all matching Home Assistant entities, sorted by name. Each
+entry shows the name, the entity ID and the current value with unit (sensor) or
+the state (heater). The filter matches parts of the name or the entity ID,
+regardless of upper or lower case. By default only temperature sensors are
+listed (`device_class: temperature` or unit °C/°F); **Show all sensors** lists
+every `sensor.*` entity, for example template sensors without a device class.
+The heater list contains all `switch.*` entities. The configured entity is
+always preselected, even if it does not match the filter; if it no longer
+exists, it is marked “not found”. If nothing matches, the list shows
+“No matches”. Changes take effect only with **✓ Save**. The sensor's unit is not
+copied to the temperature unit of the card. In the integration's configuration
+dialog, the sensor list shows only sensors with `device_class: temperature`; an
+already configured sensor without a device class stays valid.
 
 ---
 
@@ -541,7 +557,7 @@ the temperature sensor in HA-Beer-Brew-Control. Examples:
 
 Updates are delivered via HACS (**HACS → HA-Beer-Brew-Control → Update**, then
 restart Home Assistant). There is no need to version the resource manually: the
-integration registers the card with its version (`?v=3.1.0`), and the browser
+integration registers the card with its version (`?v=3.1.1`), and the browser
 loads the new file automatically after an update. If the loaded card does not
 match the version of the integration, the card shows a notice; then reload the
 page.
@@ -588,7 +604,7 @@ files; `tests/test_repo_consistency.py` checks that both versions stay in sync.
    with a description and topics; the `Validate` action (HACS and hassfest)
    must be green.
 2. The icon is located at `custom_components/brausteuerung/brand/icon.png`.
-3. Create a GitHub **release** (e.g. `v3.1.0`). Before that, check that the
+3. Create a GitHub **release** (e.g. `v3.1.1`). Before that, check that the
    folder `custom_components/brausteuerung/` is complete on GitHub (all `*.py`
    files and `translations/`, but no `__pycache__/`).
 4. Open a pull request in the `hacs/default` repository (file `integration`).
@@ -596,6 +612,18 @@ files; `tests/test_repo_consistency.py` checks that both versions stay in sync.
 ---
 
 ## 16. CHANGELOG
+
+### 3.1.1
+
+- Fixed: in the card settings, sensor and heater could only be set to the
+  already configured entity (the browser filtered the suggestions by the field
+  content). The card now offers a selection list of all matching entities with a
+  filter field, name, entity ID and current value.
+- New: by default the sensor list shows only temperature sensors
+  (`device_class: temperature` or °C/°F); **Show all sensors** lifts this filter.
+- Changed: the integration's configuration dialog lists only sensors with
+  `device_class: temperature`. Server-side validation is unchanged; the heater
+  remains a `switch.*` entity.
 
 ### 3.1.0
 

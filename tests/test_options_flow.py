@@ -177,3 +177,23 @@ async def test_new_heater_watchdog_active(
     assert fake_switch.off_calls(HEATER2) >= 2
     assert fake_switch.off_calls(HEATER) == 1
     assert "brausteuerung_actuator_failure" in notifications
+
+
+async def test_configured_sensor_without_device_class(
+    hass: HomeAssistant, setup_integration, fake_switch: FakeSwitch
+) -> None:
+    """Bugfix 3.1.1: Sensor ohne device_class → Formular ohne Fehler, Wert bleibt."""
+    sensor = "sensor.template_ohne"
+    hass.states.async_set(sensor, "64.0", {"unit_of_measurement": "°C"})
+    options = {**DEFAULT_OPTIONS, "sensor_entity": sensor}
+    entry = await setup_integration(options=options, stored=STORED)
+    result = await _init(hass, entry)
+    assert result["errors"] == {}
+    sensor_key = next(k for k in result["data_schema"].schema if str(k) == "sensor_entity")
+    assert result["data_schema"].schema[sensor_key].config["device_class"] == ["temperature"]
+    assert (sensor_key.description or {}).get("suggested_value") == sensor
+    result = await hass.config_entries.options.async_configure(result["flow_id"], options)
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["sensor_entity"] == sensor
+    assert controller_of(entry).sensor_entity == sensor

@@ -105,7 +105,7 @@ afterEach(() => {
 function makeSnapshot(overrides = {}) {
   const { settings, ...rest } = overrides;
   return {
-    version: "3.1.0",
+    version: "3.1.1",
     loaded: true,
     status: "idle",
     phase: null,
@@ -341,13 +341,20 @@ describe("render() — Rezeptname, Buttons, Platzhalter", () => {
     expect(out).toContain("Stopp");
   });
 
-  it("bietet sensor.*- und switch.*-Entitäten als datalist an", () => {
-    const card = makeCard({}, { states: { "sensor.kessel": { state: "1" }, "light.x": { state: "on" } } });
+  it("bietet Temperatursensoren und switch.*-Entitäten als Auswahl an (kein datalist)", () => {
+    const card = makeCard({}, {
+      states: {
+        "sensor.kessel": { state: "1", attributes: { device_class: "temperature" } },
+        "light.x": { state: "on" },
+      },
+    });
     card._showSettings = true;
     const out = render(card);
-    expect(out).toContain('<option value=sensor.kessel>');
-    expect(out).toContain('<option value=switch.brau_heizung>');
+    // Das Fake-html rendert `false` als leeren String.
+    expect(out).toContain("<option value=sensor.kessel .selected=>");
+    expect(out).toContain("<option value=switch.brau_heizung .selected=true>");
     expect(out).not.toContain("light.x");
+    expect(out).not.toContain("datalist");
   });
 
   it("zeigt ohne Snapshot nur den Platzhalter err_not_loaded", () => {
@@ -366,7 +373,7 @@ describe("render() — Rezeptname, Buttons, Platzhalter", () => {
     const out = render(card);
     expect(out).toContain('class="error"');
     expect(out).toContain("3.0.0");
-    expect(out).toContain("3.1.0");
+    expect(out).toContain("3.1.1");
     // Gleiche Version → kein Hinweis.
     card._onSnapshot(makeSnapshot());
     expect(render(card)).not.toContain('class="error"');
@@ -899,8 +906,8 @@ describe("Bugfix 3.0.2 — Statusblock live bei offenem Panel", () => {
     expect(btn).toContain("🔥");
     expect(pushHass(card, { "switch.brau_heizung": { state: "off" } })).toBe(true);
     expect(heaterButton(render(card))).toContain('class="heater-toggle off"');
-    // Eingabefelder binden an stabile Getter (unverändert → Lit schreibt nicht).
-    expect(render(card)).toContain(".value=switch.brau_heizung");
+    // Die Auswahl bleibt auf dem konfigurierten Aktor (Zustand aus _picker).
+    expect(render(card)).toContain("<option value=switch.brau_heizung .selected=true>");
   });
 
   it("Inline-Bearbeitung: hass-Updates bleiben blockiert (Eingabefelder stabil)", () => {
@@ -908,6 +915,181 @@ describe("Bugfix 3.0.2 — Statusblock live bei offenem Panel", () => {
     card._editIndex = 0;
     expect(pushHass(card, { "switch.brau_heizung": { state: "on" } })).toBe(false);
     expect(card.shouldUpdate(new Map())).toBe(false);
+  });
+});
+
+// =============================================================================
+// Bugfix 3.1.1 — Entitäten-Auswahl im Einstellungen-Panel
+// =============================================================================
+describe("Bugfix 3.1.1 — Sensor- und Aktor-Auswahl", () => {
+  const STATES = {
+    "sensor.brau_temp": {
+      state: "65.0",
+      attributes: { unit_of_measurement: "°C", friendly_name: "Braukessel" },
+    },
+    "sensor.keller": {
+      state: "12.5",
+      attributes: { device_class: "temperature", unit_of_measurement: "°C", friendly_name: "Keller" },
+    },
+    "sensor.garten_f": { state: "50", attributes: { unit_of_measurement: "°F", friendly_name: "Garten" } },
+    "sensor.kelvin": {
+      state: "300",
+      attributes: { device_class: "temperature", unit_of_measurement: "K", friendly_name: "Labor" },
+    },
+    "sensor.feuchte": {
+      state: "40",
+      attributes: { device_class: "humidity", unit_of_measurement: "%", friendly_name: "Feuchte" },
+    },
+    "sensor.template_ohne": { state: "7", attributes: { friendly_name: "Template ohne Klasse" } },
+    "switch.brau_heizung": { state: "off", attributes: { friendly_name: "Heizplatte" } },
+    "switch.pumpe": { state: "on", attributes: { friendly_name: "Pumpe" } },
+    "light.x": { state: "on", attributes: {} },
+    "input_boolean.y": { state: "off", attributes: {} },
+  };
+
+  /** Optionen eines <select> aus dem flachen Render-String (`false` → ""). */
+  function optionsOf(out, id) {
+    const sel = out.match(new RegExp(`<select\\s+id=${id}[\\s\\S]*?</select>`))[0];
+    return [...sel.matchAll(/<option (?:disabled )?value=("?)([^ >"]*)\1(?: \.selected=(true)?)?>([^<]*)<\/option>/g)].map(
+      (m) => ({ id: m[2], selected: m[3] === "true", label: m[4] })
+    );
+  }
+  const ids = (opts) => opts.map((o) => o.id);
+  const settingsCard = (snapshot = {}, states = STATES) => {
+    const card = makeCard(snapshot, { states });
+    card._showSettings = true;
+    return card;
+  };
+
+  it("(a) Sensorliste: alle Temperatursensoren, sortiert nach Name, keine anderen", () => {
+    const opts = optionsOf(render(settingsCard()), "settings-sensor");
+    // Braukessel, Garten, Keller, Labor (K, aber device_class temperature).
+    expect(ids(opts)).toEqual(["sensor.brau_temp", "sensor.garten_f", "sensor.keller", "sensor.kelvin"]);
+    expect(ids(opts)).not.toContain("sensor.feuchte");
+    expect(ids(opts)).not.toContain("sensor.template_ohne");
+    // Anzeigename, Entity-ID und Wert mit Einheit.
+    expect(opts[0].label).toBe("Braukessel (sensor.brau_temp) – 65.0 °C");
+    expect(opts[0].selected).toBe(true);
+  });
+
+  it("(b) 'Alle Sensoren anzeigen' zeigt alle sensor.*, aber keine anderen Domänen", () => {
+    const card = settingsCard();
+    expect(render(card)).toContain("Alle Sensoren anzeigen");
+    card._setPicker("showAllSensors", true);
+    const opts = ids(optionsOf(render(card), "settings-sensor"));
+    expect(opts.sort()).toEqual(Object.keys(STATES).filter((id) => id.startsWith("sensor.")).sort());
+    expect(render(card)).toContain(".checked=true");
+  });
+
+  it("(c) Filtertext filtert nach Name und Entity-ID, ohne Groß-/Kleinschreibung", () => {
+    const card = settingsCard();
+    card._setPicker("sensorFilter", "KELL");
+    // "KELL" trifft Name und ID von Keller, nicht sensor.kelvin ("kelv").
+    let opts = optionsOf(render(card), "settings-sensor");
+    // Konfigurierter Sensor bleibt vorn und gewählt, obwohl er nicht passt.
+    expect(ids(opts)).toEqual(["sensor.brau_temp", "sensor.keller"]);
+    card._setPicker("sensorFilter", "garten_F");
+    expect(ids(optionsOf(render(card), "settings-sensor"))).toEqual(["sensor.brau_temp", "sensor.garten_f"]);
+    card._setPicker("sensorFilter", "labor");
+    expect(ids(optionsOf(render(card), "settings-sensor"))).toEqual(["sensor.brau_temp", "sensor.kelvin"]);
+    card._setPicker("heaterFilter", "pump");
+    expect(ids(optionsOf(render(card), "settings-heater"))).toEqual(["switch.brau_heizung", "switch.pumpe"]);
+    card._setPicker("sensorFilter", "gibtsnicht");
+    const out = render(card);
+    expect(ids(optionsOf(out, "settings-sensor"))).toEqual(["sensor.brau_temp", "__none__"]);
+    expect(out).toContain("Keine Treffer");
+  });
+
+  it("(d) konfigurierter Sensor/Aktor ist vorausgewählt, auch außerhalb des Filters und wenn er fehlt", () => {
+    // Konfigurierter Sensor ohne device_class/Einheit → außerhalb des Temperaturfilters.
+    const card = settingsCard({
+      settings: { sensor_entity: "sensor.template_ohne", heater_entity: "switch.weg" },
+    });
+    const out = render(card);
+    const sensors = optionsOf(out, "settings-sensor");
+    expect(sensors[0]).toEqual({
+      id: "sensor.template_ohne",
+      selected: true,
+      label: "Template ohne Klasse (sensor.template_ohne) – 7",
+    });
+    expect(sensors.filter((o) => o.selected)).toHaveLength(1);
+    const heaters = optionsOf(out, "settings-heater");
+    expect(heaters[0]).toEqual({ id: "switch.weg", selected: true, label: "switch.weg – nicht gefunden" });
+    expect(heaters.filter((o) => o.selected)).toHaveLength(1);
+    // Englisch: 'not found'.
+    const en = settingsCard({ settings: { language: "en", heater_entity: "switch.weg" } });
+    expect(optionsOf(render(en), "settings-heater")[0].label).toBe("switch.weg – not found");
+  });
+
+  it("(e) Aktorliste enthält alle switch.*, sonst nichts", () => {
+    const opts = optionsOf(render(settingsCard()), "settings-heater");
+    expect(ids(opts)).toEqual(["switch.brau_heizung", "switch.pumpe"]);
+    expect(opts[0].label).toBe("Heizplatte (switch.brau_heizung) – off");
+    expect(opts[1].label).toBe("Pumpe (switch.pumpe) – on");
+  });
+
+  it("(f) _saveSettings sendet die im <select> gewählten IDs", async () => {
+    const card = settingsCard();
+    card._q = (sel) =>
+      ({
+        "#settings-sensor": { value: "sensor.keller" },
+        "#settings-heater": { value: "switch.pumpe" },
+        "#settings-hysteresis": { value: "1" },
+      })[sel] ?? null;
+    await card._saveSettings();
+    expect(card.hass.callWS).toHaveBeenCalledWith({
+      type: "brausteuerung/settings/update",
+      sensor_entity: "sensor.keller",
+      heater_entity: "switch.pumpe",
+    });
+  });
+
+  it("(f) Auswahl per change-Event bleibt bis zum Speichern im _picker", () => {
+    const card = settingsCard();
+    card._setPicker("sensor", "sensor.keller");
+    const opts = optionsOf(render(card), "settings-sensor");
+    expect(opts.find((o) => o.selected).id).toBe("sensor.keller");
+    expect(card.hass.callWS).not.toHaveBeenCalled();
+    // Schließen verwirft die ungespeicherte Auswahl.
+    card._toggleSettings();
+    card._toggleSettings();
+    expect(optionsOf(render(card), "settings-sensor").find((o) => o.selected).id).toBe("sensor.brau_temp");
+  });
+
+  it("(g) Filterfeld-Inhalt und Auswahl bleiben bei einem hass-Update erhalten", () => {
+    const card = settingsCard();
+    card._setPicker("sensorFilter", "kel");
+    card._setPicker("sensor", "sensor.keller");
+    const before = card._renderSettings();
+    expect(pushHass(card, { "sensor.keller": { ...STATES["sensor.keller"], state: "13.0" } })).toBe(true);
+    const after = card._renderSettings();
+    // Gleiches Template → Lit verwendet Filterfeld und <select> weiter.
+    expect(after._strings).toBe(before._strings);
+    expect(after._html).toMatch(/id=settings-sensor-filter[\s\S]*?\.value=kel\s/);
+    const opts = optionsOf(after._html, "settings-sensor");
+    expect(opts.find((o) => o.selected)).toMatchObject({ id: "sensor.keller", label: "Keller (sensor.keller) – 13.0 °C" });
+    // Auch während einer Inline-Bearbeitung lässt eine Filteränderung den Render zu.
+    card._editIndex = 0;
+    expect(card.shouldUpdate(new Map([["_picker", null]]))).toBe(true);
+  });
+
+  it("Barrierefreiheit: label for am <select>, aria-label am Filterfeld (de/en)", () => {
+    const out = render(settingsCard());
+    expect(out).toContain('<label class="field-label" for=settings-sensor>Temperatursensor</label>');
+    expect(out).toContain('<label class="field-label" for=settings-heater>Heizungs-Aktor</label>');
+    expect(out).toContain("aria-label=Temperatursensoren filtern");
+    expect(out).toContain("aria-label=Heizungs-Aktoren filtern");
+    expect(out).toContain('for="settings-show-all-sensors"');
+    const en = render(settingsCard({ settings: { language: "en" } }));
+    expect(en).toContain("aria-label=Filter temperature sensors");
+    expect(en).toContain("placeholder=Filter by name or entity ID");
+    expect(en).toContain("Show all sensors");
+  });
+
+  it("ohne konfigurierten Sensor steht ein leerer Eintrag vorn (kein stilles Vorwählen)", () => {
+    const out = render(settingsCard({ settings: { sensor_entity: null } }));
+    const opts = optionsOf(out, "settings-sensor");
+    expect(opts[0]).toEqual({ id: "", selected: true, label: "— bitte wählen —" });
   });
 });
 
@@ -927,7 +1109,7 @@ describe("Editor und Registrierung", () => {
 
   it("registriert die Karte mit Version in window.customCards", () => {
     const entry = window.customCards.find((c) => c.type === "brausteuerung-card");
-    expect(entry.name).toContain("v3.1.0");
+    expect(entry.name).toContain("v3.1.1");
   });
 
   it("warnt, wenn brausteuerung-card beim Laden schon definiert ist", async () => {
@@ -954,7 +1136,7 @@ describe("Version und Quelltext (AK 6, AK 30)", () => {
       )
     );
     const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8"));
-    expect(match[1]).toBe("3.1.0");
+    expect(match[1]).toBe("3.1.1");
     expect(manifest.version).toBe(match[1]);
     expect(pkg.version).toBe(match[1]);
   });
@@ -970,10 +1152,10 @@ describe("Version und Quelltext (AK 6, AK 30)", () => {
   it("logicUrlFor übernimmt die ?v= der Karten-URL (AK 7)", () => {
     const { logicUrlFor } = cardModule;
     const logic = new URL(
-      logicUrlFor("http://ha.local:8123/brausteuerung_frontend/brausteuerung-card.js?v=3.1.0")
+      logicUrlFor("http://ha.local:8123/brausteuerung_frontend/brausteuerung-card.js?v=3.1.1")
     );
     expect(`${logic.pathname}${logic.search}`).toBe(
-      "/brausteuerung_frontend/brausteuerung-logic.js?v=3.1.0"
+      "/brausteuerung_frontend/brausteuerung-logic.js?v=3.1.1"
     );
     expect(logic.origin).toBe("http://ha.local:8123");
     // Ohne Query an der Karte auch keine Query am Logikmodul.

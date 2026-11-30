@@ -137,3 +137,34 @@ async def test_step_errors(hass: HomeAssistant, field: str, value: Any, error: s
     # Die Eingaben bleiben im Formular erhalten.
     assert _suggested(result)["language"] == VALID["language"]
     assert not hass.config_entries.async_entries(DOMAIN)
+
+
+def _selector_configs(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Konfiguration der Selektoren je Feld."""
+    return {
+        str(key): getattr(value, "config", {})
+        for key, value in result["data_schema"].schema.items()
+    }
+
+
+async def test_sensor_selector_limited_to_temperature(hass: HomeAssistant) -> None:
+    """Bugfix 3.1.1: Sensor-Auswahl nur Temperatursensoren, Aktor bleibt switch."""
+    configs = _selector_configs(await _start(hass))
+    assert configs["sensor_entity"]["domain"] == ["sensor"]
+    assert configs["sensor_entity"]["device_class"] == ["temperature"]
+    assert configs["heater_entity"]["domain"] == ["switch"]
+    assert "device_class" not in configs["heater_entity"]
+
+
+async def test_sensor_without_device_class_still_accepted(
+    hass: HomeAssistant, mock_frontend: None, fake_switch: FakeSwitch
+) -> None:
+    """device_class filtert nur die Liste im Frontend; die Prüfung bleibt die Domäne."""
+    hass.states.async_set("sensor.template_ohne", "65.0", {"unit_of_measurement": "°C"})
+    result = await _start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**VALID, "sensor_entity": "sensor.template_ohne"}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].options["sensor_entity"] == "sensor.template_ohne"
