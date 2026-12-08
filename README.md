@@ -2,14 +2,16 @@
 
 🇬🇧 **English** · 🇩🇪 [Deutsch](README.de.md)
 
-[![Open your Home Assistant instance and add this repository to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=JamFfm&repository=HA-Beer-Brew-Control&category=integration)
+[![Open HA-Beer-Brew-Control in HACS on your Home Assistant instance](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=JamFfm&repository=HA-Beer-Brew-Control&category=integration)
 
 ## 1. Overview
 
 HA-Beer-Brew-Control is a brewhouse/mash controller (brew control) for homebrewers.
 Since version 3.0.0 it is a **Home Assistant integration written in Python** that is
-installed via **HACS**. The familiar Lovelace card is kept and is served by the
+installed via **HACS**/**Marketplace**. The familiar Lovelace card is kept and is served by the
 integration itself.
+
+This integration is made to support a simple homebrewer heater for the brewing process.
 
 Each rest consists of a name, a target temperature and a hold time. The
 integration reads the actual temperature from a temperature sensor entity,
@@ -75,10 +77,10 @@ not in the browser. Helpers and automations from
 
 ---
 
-## 4. Installation via HACS
+## 4. Installation via HACS / Marketplace
 
 Requirements: Home Assistant **2026.6** or newer (tested with 2026.10.4),
-[HACS](https://hacs.xyz/) installed, a temperature sensor entity (`sensor.*`)
+[HACS](https://hacs.xyz/) or Marketplace installed, a temperature sensor entity (`sensor.*`)
 and a heater actuator (`switch.*`).
 
 1. Open **HACS** in Home Assistant (from HA 2026.11 via the **Marketplace**).
@@ -90,19 +92,24 @@ and a heater actuator (`switch.*`).
 5. Edit the dashboard → **Add card** → **HA-Beer-Brew-Control** (or manually
    `type: custom:brausteuerung-card`).
 
-Quick alternative: the button above or this link opens HA-Beer-Brew-Control
+**Quick alternative:** the button above or this link opens HA-Beer-Brew-Control
 directly in HACS of your own Home Assistant instance; click **Download** there and
 continue with step 3.
 
-[![Open your Home Assistant instance and add this repository to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=JamFfm&repository=HA-Beer-Brew-Control&category=integration)
+[![Open HA-Beer-Brew-Control in HACS on your Home Assistant instance](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=JamFfm&repository=HA-Beer-Brew-Control&category=integration)
 
 You do **not** need to add a dashboard resource: the integration serves the card
 under `/brausteuerung_frontend/` and registers it in the frontend automatically.
 
-> **If the integration does not appear in the search yet** (e.g. before it has
-> been accepted into the HACS default catalog): HACS → menu **⋮** → **Custom
-> repositories**, enter the repository `https://github.com/JamFfm/HA-Beer-Brew-Control`,
-> category **Integration**, **Add**; then continue with step 2.
+### Fallback: add as a custom repository
+
+Only needed if the integration does not appear in the search (e.g. with older
+HACS versions or if the catalog has not been updated yet):
+
+1. Open **HACS** → menu **⋮** → **Custom repositories**.
+2. Enter the repository `https://github.com/JamFfm/HA-Beer-Brew-Control`.
+3. Choose the category **Integration** and click **Add**.
+4. Continue with step 2 of the installation above.
 
 ---
 
@@ -116,7 +123,7 @@ under `/brausteuerung_frontend/` and registers it in the frontend automatically.
 
 **Fallback, only if the card does not appear in the card picker:** under
 **Settings → Dashboards → Resources** add the resource
-`/brausteuerung_frontend/brausteuerung-card.js?v=3.1.1` of type
+`/brausteuerung_frontend/brausteuerung-card.js?v=3.1.2` of type
 **JavaScript module**.
 
 ---
@@ -185,7 +192,7 @@ differs from the `id` for three of them):
 If you renamed an automation, its entity ID may differ; search for
 “brausteuerung” under **Developer tools → States**.
 
-**Only then** install version 3 as described in [section 4](#4-installation-via-hacs),
+**Only then** install version 3 as described in [section 4](#4-installation-via-hacs--marketplace),
 set it up with the noted values and create your recipes again (and save them in
 the library). After the setup, check once more that the heater actuator is off.
 
@@ -557,7 +564,7 @@ the temperature sensor in HA-Beer-Brew-Control. Examples:
 
 Updates are delivered via HACS (**HACS → HA-Beer-Brew-Control → Update**, then
 restart Home Assistant). There is no need to version the resource manually: the
-integration registers the card with its version (`?v=3.1.1`), and the browser
+integration registers the card with its version (`?v=3.1.2`), and the browser
 loads the new file automatically after an update. If the loaded card does not
 match the version of the integration, the card shows a notice; then reload the
 page.
@@ -599,19 +606,32 @@ files; `tests/test_repo_consistency.py` checks that both versions stay in sync.
 
 ## 15. Publishing in the HACS default store
 
-1. Create the public GitHub repository
+HA-Beer-Brew-Control is listed in the HACS default catalog, so users find it
+directly via the search in HACS/Marketplace. For every new version:
+
+1. The public GitHub repository
    [`JamFfm/HA-Beer-Brew-Control`](https://github.com/JamFfm/HA-Beer-Brew-Control)
-   with a description and topics; the `Validate` action (HACS and hassfest)
+   keeps its description and topics; the `Validate` action (HACS and hassfest)
    must be green.
 2. The icon is located at `custom_components/brausteuerung/brand/icon.png`.
-3. Create a GitHub **release** (e.g. `v3.1.1`). Before that, check that the
-   folder `custom_components/brausteuerung/` is complete on GitHub (all `*.py`
-   files and `translations/`, but no `__pycache__/`).
-4. Open a pull request in the `hacs/default` repository (file `integration`).
+3. Create a GitHub **release** (e.g. `v3.1.2`) only after the validation is
+   green. Before that, check that the folder `custom_components/brausteuerung/`
+   is complete on GitHub (all `*.py` files and `translations/`, but no
+   `__pycache__/`). HACS shows the README of the release.
 
 ---
 
 ## 16. CHANGELOG
+
+### 3.1.2
+
+- Documentation: the installation guide now leads with searching for the
+  integration in HACS/Marketplace; adding it as a custom repository is only
+  described as a fallback. The HACS button no longer reads like adding a custom
+  repository.
+- Documentation: notes on the Marketplace (from HA 2026.11); section 15 describes
+  that the integration is listed in the HACS default catalog. No functional
+  change.
 
 ### 3.1.1
 
