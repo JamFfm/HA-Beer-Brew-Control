@@ -817,6 +817,7 @@ export const TRANSLATIONS = Object.freeze({
     // Recipe
     no_rests: 'No rests yet. Add a rest below.',
     clear_all: '🗑 Clear all',
+    clear_all_confirm: 'Really delete all rests of the current recipe?',
     move_up_tt: 'Move up',
     move_down_tt: 'Move down',
     edit_tt: 'Edit',
@@ -919,6 +920,7 @@ export const TRANSLATIONS = Object.freeze({
     start_tt: 'Brauprozess starten',
     no_rests: 'Noch keine Raststufen. Unten eine Rast hinzufügen.',
     clear_all: '🗑 Alle löschen',
+    clear_all_confirm: 'Wirklich alle Rasten des aktuellen Rezepts löschen?',
     move_up_tt: 'Nach oben',
     move_down_tt: 'Nach unten',
     edit_tt: 'Bearbeiten',

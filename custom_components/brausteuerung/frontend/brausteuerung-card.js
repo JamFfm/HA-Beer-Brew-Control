@@ -2,7 +2,7 @@
  * brausteuerung-card.js
  *
  * Custom-Dashboard-Karte der Brausteuerung (LitElement-basiert), ausgeliefert von
- * der Integration `brausteuerung` (v3.1.2).
+ * der Integration `brausteuerung` (v3.1.3).
  *
  * Die Karte ist ein dünner Client: Regelung, Sicherheitsfunktionen, Rezept und
  * Bibliothek laufen serverseitig in der Python-Integration. Die Karte
@@ -24,7 +24,7 @@
 // Der Cache-Buster ist die Query `?v=<Manifest-Version>`, mit der die
 // Integration die Karte per `add_extra_js_url` einbindet; das Logikmodul wird
 // mit genau derselben Query nachgeladen (keine handgepflegte Version im Import).
-const VERSION = "3.1.2";
+const VERSION = "3.1.3";
 
 /**
  * URL des Logikmoduls zur (absoluten) URL der Karte: gleiches Verzeichnis,
@@ -1072,11 +1072,22 @@ class BrausteuerungCard extends LitElement {
     }
   }
 
-  /** Entfernt alle Rasten aus dem Rezept (Req 3.6). */
+  /**
+   * Entfernt alle Rasten aus dem Rezept (Req 3.6) – erst nach
+   * Sicherheitsabfrage. Bei leerem Rezept wird weder gefragt noch gesendet.
+   */
   async _clear() {
     if (this._status === Status.RUNNING) {
       return;
     }
+    if (this._recipe.length === 0) return;
+    // Ohne window.confirm wird NICHT gelöscht (sicherer Default): Anders als
+    // beim Überschreiben in der Bibliothek ist das Löschen aller Rasten ohne
+    // Rückfrage nicht rückgängig zu machen.
+    const ok = typeof window !== "undefined" && typeof window.confirm === "function"
+      ? window.confirm(this._t("clear_all_confirm"))
+      : false;
+    if (!ok) return;
     try {
       await this._ws("recipe/clear");
       this._errorMessage = "";

@@ -7,7 +7,7 @@
 ## 1. Overview
 
 HA-Beer-Brew-Control is a brewhouse/mash controller (brew control) for homebrewers.
-Since version 3.0.0 it is a **Home Assistant integration written in Python** that is
+Since version 3 it is a **Home Assistant integration written in Python** that is
 installed via **HACS**/**Marketplace**. The familiar Lovelace card is kept and is served by the
 integration itself.
 
@@ -51,9 +51,9 @@ not in the browser. Helpers and automations from
 >   13 helpers, both `www` files, the dashboard resource) **before** installing
 >   version 3. Old and new version must never run at the same time, otherwise two
 >   systems control the same heater
->   (see [Upgrading from version 2.x to 3.x](#6-upgrading-from-version-2x-to-3x)).
+>   (see [Upgrading from version 2.x to 3.x](#13-upgrading-from-version-2x-to-3x)).
 >
-> Details: [Control & safety concept](#10-control--safety-concept).
+> Details: [Control & safety concept](#9-control--safety-concept).
 
 ---
 
@@ -123,82 +123,12 @@ HACS versions or if the catalog has not been updated yet):
 
 **Fallback, only if the card does not appear in the card picker:** under
 **Settings → Dashboards → Resources** add the resource
-`/brausteuerung_frontend/brausteuerung-card.js?v=3.1.2` of type
+`/brausteuerung_frontend/brausteuerung-card.js?v=3.1.3` of type
 **JavaScript module**.
 
 ---
 
-## 6. Upgrading from version 2.x to 3.x
-
-There is **no automatic takeover** from version 2.x. Upgrading is only possible by
-**uninstalling** the old version completely and then **installing** the new
-version. Settings, recipes and the recipe library are **not** transferred.
-
-> ⚠️ **Safety:** The old and the new version must **never run at the same time**,
-> otherwise two systems control the same heater. Remove the old version
-> **completely** before you install version 3. Version 3 does not detect leftovers
-> of the old version.
-
-**Note down before uninstalling** (so you do not have to search for them later).
-You find the values of the old helpers under **Settings → Devices & services →
-Helpers** or **Developer tools → States**:
-
-- Entity ID of the temperature sensor: value of `input_text.brau_sensor_entity`.
-- Entity ID of the heater actuator: value of `input_text.brau_heater_entity`.
-- Hysteresis (`input_number.brau_hysterese`), safety offset
-  (`input_number.brau_sicherheits_offset`), language (`input_select.brau_language`)
-  and unit (`input_select.brau_unit`).
-- All rests of your recipes (name, target temperature, hold time): the active
-  recipe in the old card and every recipe in its library (📋).
-
-**Remove the old version, in exactly this order:**
-1. Stop any running brew and switch the heater actuator **off** (in the old card
-   or directly at the actuator). From the next step on, no software controls the
-   heater until version 3 is set up.
-2. Remove the dashboard resource `/local/brausteuerung-card.js`
-   (**Settings → Dashboards → Resources**).
-3. Delete the 5 automations listed in the table below. Recommended: in the UI
-   under **Settings → Automations & scenes**, search for “Brausteuerung” and delete
-   them there. Alternatively, remove them from `automations.yaml` by their `id`.
-4. Remove all 13 helpers from `configuration.yaml`:
-   `input_text.brau_rezept_json`, `input_text.brau_rezept_name`,
-   `input_text.brau_sensor_entity`, `input_text.brau_heater_entity`,
-   `input_select.brau_status`, `input_select.brau_language`,
-   `input_select.brau_unit`, `input_number.brau_aktuelle_stufe`,
-   `input_number.brau_solltemperatur`, `input_number.brau_sicherheits_offset`,
-   `input_number.brau_hysterese`, `timer.brau_raststufe`,
-   `input_button.brau_naechste_rast`.
-5. Delete the files `www/brausteuerung-card.js` and `www/brausteuerung-logic.js`
-   in your configuration folder.
-6. Restart Home Assistant and reload the browser.
-7. Check that nothing is left: none of the 5 entity IDs from the table and none
-   of the 13 helpers appear under **Developer tools → States**, the resource is
-   gone and both files are deleted. The heater actuator is still off. If you
-   removed the automations by hand from `automations.yaml`, their registry
-   entries stay visible as “unavailable”; delete them under **Settings → Devices &
-   services → Entities**.
-
-The 5 automations of version 2.x (the entity ID is derived from the alias and
-differs from the `id` for three of them):
-
-| Alias | `id` (automations.yaml) | Entity ID (Developer tools → States) |
-|---|---|---|
-| Brausteuerung - Raststufe | `brausteuerung_raststufe` | `automation.brausteuerung_raststufe` |
-| Brausteuerung - Notaus | `brausteuerung_notaus` | `automation.brausteuerung_notaus` |
-| Brausteuerung - Manueller Stufenwechsel | `brausteuerung_manueller_wechsel` | `automation.brausteuerung_manueller_stufenwechsel` |
-| Brausteuerung - Übertemperaturschutz | `brausteuerung_uebertemperatur` | `automation.brausteuerung_ubertemperaturschutz` |
-| Brausteuerung - Kommunikationsverlust | `brausteuerung_komm_verlust` | `automation.brausteuerung_kommunikationsverlust` |
-
-If you renamed an automation, its entity ID may differ; search for
-“brausteuerung” under **Developer tools → States**.
-
-**Only then** install version 3 as described in [section 4](#4-installation-via-hacs--marketplace),
-set it up with the noted values and create your recipes again (and save them in
-the library). After the setup, check once more that the heater actuator is off.
-
----
-
-## 7. Usage
+## 6. Usage
 
 ### Switching the language (EN/DE)
 
@@ -246,7 +176,9 @@ Enter the following for each rest:
 Invalid input (target temperature outside 0–100 °C, hold time ≤ 0 or not a whole
 number) is **not** accepted; the recipe remains unchanged.
 
-Before starting, rests can be edited via **✎** and deleted via **✕**. The arrow
+Before starting, rests can be edited via **✎** and deleted via **✕**.
+**🗑 Clear all** removes all rests of the current recipe; a confirmation prompt
+appears first, and the rests are only deleted after confirming. The arrow
 buttons **▲ / ▼** let you change the order of the rests freely before starting;
 the new order is saved immediately. The rests are processed in exactly the order
 present when **▶ Start** is pressed. While a process is running, editing,
@@ -310,7 +242,7 @@ The **⚙️ icon** is used to change the temperature sensor, heater actuator,
 hysteresis and safety offset (𝚫t) (without a running brew the card shows the
 offset as 𝚫t; during the brew and while paused it shows the actual shutoff
 temperature). Only **administrators** may change these settings (see
-[Permission model](#9-permission-model)); they are also available under
+[Permission model](#8-permission-model)); they are also available under
 **Settings → Devices & services → HA-Beer-Brew-Control → Configure**. Sensor and
 heater cannot be changed while a brew is running.
 
@@ -332,7 +264,7 @@ already configured sensor without a device class stays valid.
 
 ---
 
-## 8. Entities, services and WebSocket commands
+## 7. Entities, services and WebSocket commands
 
 All entities belong to the device **HA-Beer-Brew-Control**.
 
@@ -361,7 +293,7 @@ WebSocket commands of the card (prefix `brausteuerung/`): `subscribe`, `rest/add
 
 ---
 
-## 9. Permission model
+## 8. Permission model
 
 - **Administrators only:** changing settings (`settings/update`, options dialog),
   hysteresis/offset via `number.set_value`.
@@ -376,7 +308,7 @@ WebSocket commands of the card (prefix `brausteuerung/`): `subscribe`, `rest/add
 
 ---
 
-## 10. Control & safety concept
+## 9. Control & safety concept
 
 ### Hysteresis band (configurable, default 1.0 °C)
 
@@ -437,7 +369,7 @@ actual shutoff temperature without 𝚫t.
 - **Exactly one controller:** only one instance of the integration can be set
   up (`single_config_entry`). Other systems that switch the same heater (e.g. the old
   version 2.x) are not detected; remove them completely beforehand (see
-  [section 6](#6-upgrading-from-version-2x-to-3x)).
+  [section 13](#13-upgrading-from-version-2x-to-3x)).
 - **No network access:** no external packages, no outgoing connections, no
   `eval`/`exec`. All input is validated on the server.
 - The static path `/brausteuerung_frontend/` can be accessed without login, like
@@ -466,7 +398,7 @@ notes **must** be observed:
 
 ---
 
-## 11. Storage locations
+## 10. Storage locations
 
 - **Recipe, recipe name and library:** `<config>/.storage/brausteuerung.data`,
   shared by all users of the instance.
@@ -482,7 +414,7 @@ notes **must** be observed:
 
 ---
 
-## 12. Temperature history and sensor calibration
+## 11. Temperature history and sensor calibration
 
 ### Temperature history / charts
 
@@ -560,140 +492,84 @@ the temperature sensor in HA-Beer-Brew-Control. Examples:
 
 ---
 
-## 13. Updates
+## 12. Updates
 
 Updates are delivered via HACS (**HACS → HA-Beer-Brew-Control → Update**, then
 restart Home Assistant). There is no need to version the resource manually: the
-integration registers the card with its version (`?v=3.1.2`), and the browser
+integration registers the card with its version (`?v=3.1.3`), and the browser
 loads the new file automatically after an update. If the loaded card does not
 match the version of the integration, the card shows a notice; then reload the
 page.
 
 Updates within 3.x keep all settings, the active recipe and the recipe library
-(unlike switching from 2.x, see [section 6](#6-upgrading-from-version-2x-to-3x)).
+(unlike switching from 2.x, see [section 13](#13-upgrading-from-version-2x-to-3x)).
 
 ---
 
-## 14. Development & tests
+## 13. Upgrading from version 2.x to 3.x
 
-Python 3.14 with [uv](https://docs.astral.sh/uv/):
+There is **no automatic takeover** from version 2.x. Upgrading is only possible by
+**uninstalling** the old version completely and then **installing** the new
+version. Settings, recipes and the recipe library are **not** transferred.
 
-```bash
-uv venv --python 3.14 .venv
-uv pip install --python .venv/bin/python -r requirements_test.txt
+> ⚠️ **Safety:** The old and the new version must **never run at the same time**,
+> otherwise two systems control the same heater. Remove the old version
+> **completely** before you install version 3. Version 3 does not detect leftovers
+> of the old version.
 
-.venv/bin/pytest tests/ --cov --cov-report=term-missing   # integration tests
-.venv/bin/ruff check custom_components tests                # lint
-```
+**Note down before uninstalling** (so you do not have to search for them later).
+You find the values of the old helpers under **Settings → Devices & services →
+Helpers** or **Developer tools → States**:
 
-The card is tested with [Vitest](https://vitest.dev/) (Node.js required):
+- Entity ID of the temperature sensor: value of `input_text.brau_sensor_entity`.
+- Entity ID of the heater actuator: value of `input_text.brau_heater_entity`.
+- Hysteresis (`input_number.brau_hysterese`), safety offset
+  (`input_number.brau_sicherheits_offset`), language (`input_select.brau_language`)
+  and unit (`input_select.brau_unit`).
+- All rests of your recipes (name, target temperature, hold time): the active
+  recipe in the old card and every recipe in its library (📋).
 
-```bash
-npm install
-npm run test:run
-```
+**Remove the old version, in exactly this order:**
+1. Stop any running brew and switch the heater actuator **off** (in the old card
+   or directly at the actuator). From the next step on, no software controls the
+   heater until version 3 is set up.
+2. Remove the dashboard resource `/local/brausteuerung-card.js`
+   (**Settings → Dashboards → Resources**).
+3. Delete the 5 automations listed in the table below. Recommended: in the UI
+   under **Settings → Automations & scenes**, search for “Brausteuerung” and delete
+   them there. Alternatively, remove them from `automations.yaml` by their `id`.
+4. Remove all 13 helpers from `configuration.yaml`:
+   `input_text.brau_rezept_json`, `input_text.brau_rezept_name`,
+   `input_text.brau_sensor_entity`, `input_text.brau_heater_entity`,
+   `input_select.brau_status`, `input_select.brau_language`,
+   `input_select.brau_unit`, `input_number.brau_aktuelle_stufe`,
+   `input_number.brau_solltemperatur`, `input_number.brau_sicherheits_offset`,
+   `input_number.brau_hysterese`, `timer.brau_raststufe`,
+   `input_button.brau_naechste_rast`.
+5. Delete the files `www/brausteuerung-card.js` and `www/brausteuerung-logic.js`
+   in your configuration folder.
+6. Restart Home Assistant and reload the browser.
+7. Check that nothing is left: none of the 5 entity IDs from the table and none
+   of the 13 helpers appear under **Developer tools → States**, the resource is
+   gone and both files are deleted. The heater actuator is still off. If you
+   removed the automations by hand from `automations.yaml`, their registry
+   entries stay visible as “unavailable”; delete them under **Settings → Devices &
+   services → Entities**.
 
-The GitHub Action `.github/workflows/validate.yml` runs the HACS validation and
-`hassfest`. These steps are **not** required for running the integration in
-Home Assistant.
+The 5 automations of version 2.x (the entity ID is derived from the alias and
+differs from the `id` for three of them):
 
-**Documentation in two languages:** The documentation is available in English
-([`README.md`](README.md), the default for GitHub and HACS) and in German
-([`README.de.md`](README.de.md)). Every change must be applied to **both**
-files; `tests/test_repo_consistency.py` checks that both versions stay in sync.
+| Alias | `id` (automations.yaml) | Entity ID (Developer tools → States) |
+|---|---|---|
+| Brausteuerung - Raststufe | `brausteuerung_raststufe` | `automation.brausteuerung_raststufe` |
+| Brausteuerung - Notaus | `brausteuerung_notaus` | `automation.brausteuerung_notaus` |
+| Brausteuerung - Manueller Stufenwechsel | `brausteuerung_manueller_wechsel` | `automation.brausteuerung_manueller_stufenwechsel` |
+| Brausteuerung - Übertemperaturschutz | `brausteuerung_uebertemperatur` | `automation.brausteuerung_ubertemperaturschutz` |
+| Brausteuerung - Kommunikationsverlust | `brausteuerung_komm_verlust` | `automation.brausteuerung_kommunikationsverlust` |
 
----
+If you renamed an automation, its entity ID may differ; search for
+“brausteuerung” under **Developer tools → States**.
 
-## 15. Publishing in the HACS default store
-
-HA-Beer-Brew-Control is listed in the HACS default catalog, so users find it
-directly via the search in HACS/Marketplace. For every new version:
-
-1. The public GitHub repository
-   [`JamFfm/HA-Beer-Brew-Control`](https://github.com/JamFfm/HA-Beer-Brew-Control)
-   keeps its description and topics; the `Validate` action (HACS and hassfest)
-   must be green.
-2. The icon is located at `custom_components/brausteuerung/brand/icon.png`.
-3. Create a GitHub **release** (e.g. `v3.1.2`) only after the validation is
-   green. Before that, check that the folder `custom_components/brausteuerung/`
-   is complete on GitHub (all `*.py` files and `translations/`, but no
-   `__pycache__/`). HACS shows the README of the release.
-
----
-
-## 16. CHANGELOG
-
-### 3.1.2
-
-- Documentation: the installation guide now leads with searching for the
-  integration in HACS/Marketplace; adding it as a custom repository is only
-  described as a fallback. The HACS button no longer reads like adding a custom
-  repository.
-- Documentation: notes on the Marketplace (from HA 2026.11); section 15 describes
-  that the integration is listed in the HACS default catalog. No functional
-  change.
-
-### 3.1.1
-
-- Fixed: in the card settings, sensor and heater could only be set to the
-  already configured entity (the browser filtered the suggestions by the field
-  content). The card now offers a selection list of all matching entities with a
-  filter field, name, entity ID and current value.
-- New: by default the sensor list shows only temperature sensors
-  (`device_class: temperature` or °C/°F); **Show all sensors** lifts this filter.
-- Changed: the integration's configuration dialog lists only sensors with
-  `device_class: temperature`. Server-side validation is unchanged; the heater
-  remains a `switch.*` entity.
-
-### 3.1.0
-
-- Removed: all migration code for version 2.x. No pre-filling from the old helpers,
-  no takeover of the active recipe and the library, no start lock while old
-  automations are active and no repair issues about v2.x leftovers any more. The
-  WebSocket command `library/import` and the `legacy/` folder are gone. Leftover
-  registry entries of these former repair issues are removed on startup.
-- Changed: the integration no longer reads internal dashboard (Lovelace) data of
-  Home Assistant.
-- Docs: the installation starts with the search in HACS. Upgrading from 2.x is
-  only possible by uninstalling and reinstalling (see section 6).
-
-### 3.0.4
-
-- Manifest: added the category `appliances_cleaning.cooking` (“Appliances &
-  cleaning → Cooking”) for HACS and the Marketplace. No functional change.
-
-### 3.0.3
-
-- Change: the line “Safety shutoff at …” only shows 𝚫t when the safety offset
-  is displayed (`idle`, `done`). During the brew and while paused, the actual
-  shutoff temperature is shown without 𝚫t.
-
-### 3.0.2
-
-- Fix: while the “Manage recipes” panel was open, the status block did not
-  update (heater switch ON/OFF, actual temperature, countdown). It now updates
-  live as in the main view; text typed into the name field is kept.
-
-### 3.0.1
-
-- Fix: adding the integration failed with “cannot import name 'validation' from
-  partially initialized module … (circular import)”. The cause was not a
-  circular import but files missing from the v3.0.0 release (including
-  `validation.py`, `config_flow.py`, `const.py`, `translations/`). The release
-  is complete; the integration now checks all module files when loading and
-  names missing files in the log with a clear message.
-
-### 3.0.0
-
-- New: Python custom integration for HACS; control, sequence and safety run on
-  the Home Assistant server.
-- New: setup and settings via the configuration dialog, entities and services,
-  takeover of the v2.x values and the library.
-- New: watchdogs for stale sensor values and stuck actuators, heater OFF on
-  shutdown, start lock while old automations are active, admin rights for
-  safety-relevant settings.
-- New: instance-wide recipe library; the 255-character limit is gone
-  (up to 30 rests).
-- The card is served by the integration; look and operation stay the same.
-- Removed: helpers from `configuration.yaml` and the 5 automations from
-  `automations.yaml` (kept for reference under `legacy/`, removed in 3.1.0).
+**Only then** install version 3 as described in [section 4](#4-installation-via-hacs--marketplace),
+set it up with the noted values and create your recipes again (and save them in
+the library). After the setup, check once more that the heater actuator is off.

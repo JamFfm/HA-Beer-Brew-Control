@@ -105,7 +105,7 @@ afterEach(() => {
 function makeSnapshot(overrides = {}) {
   const { settings, ...rest } = overrides;
   return {
-    version: "3.1.2",
+    version: "3.1.3",
     loaded: true,
     status: "idle",
     phase: null,
@@ -373,7 +373,7 @@ describe("render() — Rezeptname, Buttons, Platzhalter", () => {
     const out = render(card);
     expect(out).toContain('class="error"');
     expect(out).toContain("3.0.0");
-    expect(out).toContain("3.1.2");
+    expect(out).toContain("3.1.3");
     // Gleiche Version → kein Hinweis.
     card._onSnapshot(makeSnapshot());
     expect(render(card)).not.toContain('class="error"');
@@ -442,6 +442,7 @@ describe("Aktionen — Rezept", () => {
         { name: "b", temperature: 60, duration: 10 },
       ],
     });
+    vi.spyOn(window, "confirm").mockImplementation(() => true);
     await card._remove(1);
     await card._clear();
     await card._moveStep(0, 1);
@@ -450,6 +451,84 @@ describe("Aktionen — Rezept", () => {
       { type: "brausteuerung/recipe/clear" },
       { type: "brausteuerung/rest/move", index: 0, direction: 1 },
     ]);
+  });
+
+  describe("_clear mit Sicherheitsabfrage", () => {
+    const twoRests = [
+      { name: "a", temperature: 50, duration: 10 },
+      { name: "b", temperature: 60, duration: 10 },
+    ];
+
+    it("confirm=true sendet recipe/clear, Abfrage ohne Rastenanzahl", async () => {
+      const card = makeCard({ recipe: twoRests });
+      const confirm = vi.spyOn(window, "confirm").mockImplementation(() => true);
+      await card._clear();
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(confirm.mock.calls[0][0]).not.toMatch(/\d/);
+      expect(card.hass.callWS.mock.calls.map((c) => c[0])).toEqual([
+        { type: "brausteuerung/recipe/clear" },
+      ]);
+    });
+
+    it("confirm=false sendet nichts und setzt keine Fehlermeldung", async () => {
+      const card = makeCard({ recipe: twoRests });
+      vi.spyOn(window, "confirm").mockImplementation(() => false);
+      await card._clear();
+      expect(card.hass.callWS).not.toHaveBeenCalled();
+      expect(card._errorMessage || "").toBe("");
+      expect(card._recipe).toEqual(twoRests);
+    });
+
+    it("Abfragetext ist in de und en korrekt", async () => {
+      const confirm = vi.spyOn(window, "confirm").mockImplementation(() => false);
+      await makeCard({ recipe: twoRests })._clear();
+      await makeCard({ recipe: twoRests, settings: { language: "en" } })._clear();
+      expect(confirm.mock.calls.map((c) => c[0])).toEqual([
+        "Wirklich alle Rasten des aktuellen Rezepts löschen?",
+        "Really delete all rests of the current recipe?",
+      ]);
+    });
+
+    it("Abfragetext ist bei 1 und mehreren Rasten identisch und ohne Ziffer", async () => {
+      const oneRest = [twoRests[0]];
+      for (const language of ["de", "en"]) {
+        const confirm = vi.spyOn(window, "confirm").mockImplementation(() => false);
+        await makeCard({ recipe: oneRest, settings: { language } })._clear();
+        await makeCard({ recipe: twoRests, settings: { language } })._clear();
+        const [one, many] = confirm.mock.calls.map((c) => c[0]);
+        expect(one).toBe(many);
+        expect(one).not.toMatch(/\d/);
+        confirm.mockRestore();
+      }
+    });
+
+    it("leeres Rezept: keine Abfrage, nichts gesendet", async () => {
+      const card = makeCard({ recipe: [] });
+      const confirm = vi.spyOn(window, "confirm").mockImplementation(() => true);
+      await card._clear();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(card.hass.callWS).not.toHaveBeenCalled();
+    });
+
+    it("während running: keine Abfrage, nichts gesendet", async () => {
+      const card = makeCard({ status: "running", recipe: twoRests });
+      const confirm = vi.spyOn(window, "confirm").mockImplementation(() => true);
+      await card._clear();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(card.hass.callWS).not.toHaveBeenCalled();
+    });
+
+    it("ohne window.confirm wird nicht gelöscht (sicherer Default)", async () => {
+      const card = makeCard({ recipe: twoRests });
+      vi.stubGlobal("confirm", undefined);
+      try {
+        expect(typeof window.confirm).not.toBe("function");
+        await card._clear();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(card.hass.callWS).not.toHaveBeenCalled();
+    });
   });
 
   it("_moveStep sendet nichts an den Listengrenzen oder während running", async () => {
@@ -1109,7 +1188,7 @@ describe("Editor und Registrierung", () => {
 
   it("registriert die Karte mit Version in window.customCards", () => {
     const entry = window.customCards.find((c) => c.type === "brausteuerung-card");
-    expect(entry.name).toContain("v3.1.2");
+    expect(entry.name).toContain("v3.1.3");
   });
 
   it("warnt, wenn brausteuerung-card beim Laden schon definiert ist", async () => {
@@ -1136,7 +1215,7 @@ describe("Version und Quelltext (AK 6, AK 30)", () => {
       )
     );
     const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8"));
-    expect(match[1]).toBe("3.1.2");
+    expect(match[1]).toBe("3.1.3");
     expect(manifest.version).toBe(match[1]);
     expect(pkg.version).toBe(match[1]);
   });
@@ -1152,10 +1231,10 @@ describe("Version und Quelltext (AK 6, AK 30)", () => {
   it("logicUrlFor übernimmt die ?v= der Karten-URL (AK 7)", () => {
     const { logicUrlFor } = cardModule;
     const logic = new URL(
-      logicUrlFor("http://ha.local:8123/brausteuerung_frontend/brausteuerung-card.js?v=3.1.2")
+      logicUrlFor("http://ha.local:8123/brausteuerung_frontend/brausteuerung-card.js?v=3.1.3")
     );
     expect(`${logic.pathname}${logic.search}`).toBe(
-      "/brausteuerung_frontend/brausteuerung-logic.js?v=3.1.2"
+      "/brausteuerung_frontend/brausteuerung-logic.js?v=3.1.3"
     );
     expect(logic.origin).toBe("http://ha.local:8123");
     // Ohne Query an der Karte auch keine Query am Logikmodul.

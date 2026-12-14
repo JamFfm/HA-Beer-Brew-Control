@@ -166,7 +166,7 @@ def test_versions_match() -> None:
     package_version = _load(REPO / "package.json")["version"]
     match = re.search(r'const VERSION = "([^"]+)";', CARD.read_text(encoding="utf-8"))
     assert match is not None
-    assert manifest_version == package_version == match.group(1) == "3.1.2"
+    assert manifest_version == package_version == match.group(1) == "3.1.3"
 
 
 @pytest.mark.parametrize(
@@ -441,8 +441,6 @@ def test_readme_basics(path: Path) -> None:
     text = _readme(path)
     version = _load(INTEGRATION / "manifest.json")["version"]
     assert f"?v={version}" in text
-    assert f"v{version}" in text
-    assert f"### {version}" in text
     assert text.count(f"]({MY_LINK})") == 2
     assert text.count(f"({MY_BADGE})") == 2
     assert REPO_URL in text
@@ -463,19 +461,27 @@ def test_readme_language_switch() -> None:
 
 
 def test_readme_same_structure() -> None:
-    """Gleiche Überschriftenanzahl je Ebene und gleiche ##-Nummerierung (1–16)."""
+    """Gleiche Überschriftenanzahl je Ebene und gleiche ##-Nummerierung (1–13)."""
     en, de = _readme(README_EN), _readme(README_DE)
     for level in (1, 2, 3):
         en_count = sum(1 for lvl, _ in _headings(en) if lvl == level)
         de_count = sum(1 for lvl, _ in _headings(de) if lvl == level)
         assert en_count == de_count, f"Ebene {level}: {en_count} ≠ {de_count}"
     assert [lvl for lvl, _ in _headings(en)] == [lvl for lvl, _ in _headings(de)]
-    assert _section_numbers(en) == _section_numbers(de) == [str(n) for n in range(1, 17)]
-    # CHANGELOG-Versionen identisch.
-    en_versions = [t for lvl, t in _headings(en) if lvl == 3 and re.fullmatch(r"\d+\.\d+\.\d+", t)]
-    de_versions = [t for lvl, t in _headings(de) if lvl == 3 and re.fullmatch(r"\d+\.\d+\.\d+", t)]
-    assert en_versions == de_versions
-    assert en_versions
+    assert _section_numbers(en) == _section_numbers(de) == [str(n) for n in range(1, 14)]
+
+
+@pytest.mark.parametrize("path", READMES, ids=lambda p: p.name)
+def test_readme_only_current_version(path: Path) -> None:
+    """Keine CHANGELOG-Reste: als X.Y.Z kommt nur die aktuelle Version vor.
+
+    HA-Versionen (vierstellige Jahreszahl, z. B. 2026.10.4) sind ausgenommen.
+    """
+    text = _readme(path)
+    version = _load(INTEGRATION / "manifest.json")["version"]
+    found = set(re.findall(r"(?<![\d.])\d{1,3}\.\d+\.\d+(?![\d.])", text))
+    assert found == {version}
+    assert "CHANGELOG" not in text
 
 
 def test_readme_same_code_images_badges() -> None:

@@ -7,9 +7,10 @@
   Fassung. Beide verlinken sich gegenseitig über den Sprachumschalter unter der
   Hauptüberschrift.
 - Jede Änderung an Funktionen, Bedienung, Installation, Versionen,
-  Sicherheitshinweisen oder CHANGELOG erfolgt in **beiden** Dateien
-  inhaltsgleich.
-- Struktur, Abschnittsnummern (1–16), Tabellen, Code-Blöcke, Befehle,
+  Sicherheitshinweisen erfolgt in **beiden** Dateien inhaltsgleich.
+- Die README enthält keinen CHANGELOG und keinen Entwicklerteil; Änderungen je
+  Version werden in den Beschreibungen der GitHub-Releases festgehalten.
+- Struktur, Abschnittsnummern (1–13), Tabellen, Code-Blöcke, Befehle,
   Entity-IDs, Bilder, Badges und Links bleiben in beiden Dateien parallel.
   Interne Anker (`#...`) müssen auf die Überschriften der jeweiligen Sprache
   zeigen.
