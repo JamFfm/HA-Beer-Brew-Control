@@ -22,8 +22,13 @@
 - Die Sicherheitshinweise (unabhängiger Hardware-Übertemperaturschutz/STB,
   Aktor schaltet bei HA-Ausfall ab, nie unbeaufsichtigt) bleiben in beiden
   Sprachen gleich prominent.
-- `tests/test_repo_consistency.py` prüft die Synchronität beider Dateien und
-  muss grün sein.
+- Die Upgrade-Anleitung von 2.x auf 3.x liegt zweisprachig in `UPGRADE_2x.md`
+  (englisch) und `UPGRADE_2x.de.md` (deutsch); Abschnitt 13 der READMEs ist
+  nur ein Kurzverweis darauf. Beide verlinken sich gegenseitig über den
+  Sprachumschalter und zurück auf `README.md` bzw. `README.de.md`. Änderungen
+  dort erfolgen ebenfalls in **beiden** Dateien inhaltsgleich.
+- `tests/test_repo_consistency.py` prüft die Synchronität beider READMEs und
+  beider Upgrade-Dateien und muss grün sein.
 
 ## Projektkonventionen
 

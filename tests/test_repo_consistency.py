@@ -301,6 +301,8 @@ def test_repo_structure() -> None:
     required = [
         "README.md",
         "README.de.md",
+        "UPGRADE_2x.md",
+        "UPGRADE_2x.de.md",
         ".kiro/steering/documentation.md",
         "LICENSE",
         "hacs.json",
@@ -339,9 +341,17 @@ def test_brand_icon_is_256_png() -> None:
 
 
 def test_no_additional_markdown() -> None:
-    """Nur README.md, README.de.md und die Steering-Datei sind .md-Dateien (F5, AK 31)."""
+    """Nur READMEs, Upgrade-Anleitungen und die Steering-Datei sind .md-Dateien (F5, AK 31)."""
     markdown = sorted(str(p) for p in _repo_files() if p.suffix.lower() == ".md")
-    assert markdown == sorted(["README.md", "README.de.md", ".kiro/steering/documentation.md"])
+    assert markdown == sorted(
+        [
+            "README.md",
+            "README.de.md",
+            "UPGRADE_2x.md",
+            "UPGRADE_2x.de.md",
+            ".kiro/steering/documentation.md",
+        ]
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -531,3 +541,106 @@ def test_workflow_validates_hacs_and_hassfest() -> None:
         "schedule",
     ):
         assert needle in text
+
+
+# ---------------------------------------------------------------------------
+# Upgrade-Anleitung 2.x → 3.x: UPGRADE_2x.md (englisch) und UPGRADE_2x.de.md
+# ---------------------------------------------------------------------------
+
+UPGRADE_EN = REPO / "UPGRADE_2x.md"
+UPGRADE_DE = REPO / "UPGRADE_2x.de.md"
+UPGRADES = (UPGRADE_EN, UPGRADE_DE)
+DOCS = READMES + UPGRADES
+V2_AUTOMATIONS = (
+    "automation.brausteuerung_raststufe",
+    "automation.brausteuerung_notaus",
+    "automation.brausteuerung_manueller_stufenwechsel",
+    "automation.brausteuerung_ubertemperaturschutz",
+    "automation.brausteuerung_kommunikationsverlust",
+)
+
+
+def _table_rows(text: str) -> int:
+    return sum(1 for line in _lines_outside_code(text) if line.lstrip().startswith("|"))
+
+
+def _numbered_items(text: str) -> int:
+    return sum(1 for line in _lines_outside_code(text) if re.match(r"^\s*\d+\.\s", line))
+
+
+def test_upgrade_language_switch_and_backlink() -> None:
+    """Upgrade-Dateien: Titel, Sprachumschalter und Rücklink zur README der Sprache."""
+    en = _readme(UPGRADE_EN).splitlines()
+    de = _readme(UPGRADE_DE).splitlines()
+    assert en[0] == "# Upgrading from version 2.x to 3.x"
+    assert de[0] == "# Wechsel von Version 2.x auf 3.x"
+    assert "🇬🇧 **English** · 🇩🇪 [Deutsch](UPGRADE_2x.de.md)" in en[:4]
+    assert "🇬🇧 [English](UPGRADE_2x.md) · 🇩🇪 **Deutsch**" in de[:4]
+    assert "← Back to the [README](README.md)" in en[:6]
+    assert "← Zurück zur [README](README.de.md)" in de[:6]
+
+
+def test_readmes_link_upgrade_guides() -> None:
+    """README.md verlinkt UPGRADE_2x.md, README.de.md verlinkt UPGRADE_2x.de.md."""
+    assert "](UPGRADE_2x.md)" in _readme(README_EN)
+    assert "](UPGRADE_2x.de.md)" in _readme(README_DE)
+    assert "UPGRADE_2x.de.md" not in _readme(README_EN)
+    assert "](UPGRADE_2x.md)" not in _readme(README_DE)
+
+
+def test_upgrade_same_structure() -> None:
+    """Gleiche Überschriften je Ebene, Code-Blöcke, Tabellenzeilen und Listenpunkte."""
+    en, de = _readme(UPGRADE_EN), _readme(UPGRADE_DE)
+    assert [lvl for lvl, _ in _headings(en)] == [lvl for lvl, _ in _headings(de)]
+    for level in range(1, 7):
+        en_count = sum(1 for lvl, _ in _headings(en) if lvl == level)
+        de_count = sum(1 for lvl, _ in _headings(de) if lvl == level)
+        assert en_count == de_count, f"Ebene {level}: {en_count} ≠ {de_count}"
+    assert len(_code_blocks(en)) == len(_code_blocks(de))
+    assert _table_rows(en) == _table_rows(de) == 7  # Kopf, Trenner, 5 Automationen
+    assert _numbered_items(en) == _numbered_items(de) == 7
+    url = re.compile(r"https?://[^\s)\"'`]+")
+    assert sorted(url.findall(en)) == sorted(url.findall(de))
+
+
+@pytest.mark.parametrize("path", UPGRADES, ids=lambda p: p.name)
+def test_upgrade_content(path: Path) -> None:
+    """Die Anleitung enthält Sicherheitshinweis, 5 Automationen und 13 Helfer."""
+    text = _readme(path)
+    assert "⚠️" in text
+    for entity_id in V2_AUTOMATIONS:
+        assert f"`{entity_id}`" in text
+    helpers = set(re.findall(r"`((?:input_\w+|timer)\.brau_\w+)`", text))
+    assert len(helpers) == 13
+
+
+@pytest.mark.parametrize("path", UPGRADES, ids=lambda p: p.name)
+def test_upgrade_only_current_version(path: Path) -> None:
+    """Keine alten Versionsnummern und kein CHANGELOG in den Upgrade-Dateien."""
+    text = _readme(path)
+    version = _load(INTEGRATION / "manifest.json")["version"]
+    found = set(re.findall(r"(?<![\d.])\d{1,3}\.\d+\.\d+(?![\d.])", text))
+    assert found <= {version}
+    assert "CHANGELOG" not in text
+
+
+@pytest.mark.parametrize("path", UPGRADES, ids=lambda p: p.name)
+def test_upgrade_internal_anchors_resolve(path: Path) -> None:
+    """Jeder interne #-Link einer Upgrade-Datei zeigt auf eine eigene Überschrift."""
+    text = _readme(path)
+    anchors = _anchors(text)
+    missing = [link for link in re.findall(r"\]\(#([^)]+)\)", text) if link not in anchors]
+    assert missing == []
+
+
+@pytest.mark.parametrize("path", DOCS, ids=lambda p: p.name)
+def test_cross_file_anchors_resolve(path: Path) -> None:
+    """Links 'Datei.md#anker' zwischen READMEs und Upgrade-Dateien lösen auf."""
+    text = _readme(path)
+    links = re.findall(r"\]\(((?:README|UPGRADE_2x)(?:\.de)?\.md)#([^)]+)\)", text)
+    if path in UPGRADES:
+        assert links, "keine Links auf README-Abschnitte gefunden"
+    missing = [
+        f"{name}#{anchor}" for name, anchor in links if anchor not in _anchors(_readme(REPO / name))
+    ]
+    assert missing == []
